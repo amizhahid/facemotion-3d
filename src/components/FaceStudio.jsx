@@ -55,7 +55,8 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
     const key = new THREE.DirectionalLight(0xffffff, 1.25); key.position.set(-2, 3, 5); scene.add(key);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true; controls.dampingFactor = 0.07;
-    controls.enablePan = false; controls.minDistance = 2; controls.maxDistance = 8;
+    controls.enablePan = false; controls.enableRotate = false; controls.enableZoom = true;
+    controls.minDistance = 2; controls.maxDistance = 8;
     controls.minPolarAngle = Math.PI * 0.35; controls.maxPolarAngle = Math.PI * 0.65;
     controls.target.set(0, 0, 0);
 
