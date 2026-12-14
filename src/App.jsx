@@ -78,6 +78,8 @@ export default function App() {
   const reset = () => { setSmile(0); setBlink(0); setTurn(0); setAutoAnimate(false); setCameraReset(v=>v+1); };
 
   const buildId = __BUILD_ID__;
+  const portraitControlsEnabled = Boolean(face) && renderMode === 'portrait';
+  const switchMode = mode => { setAutoAnimate(false); setRenderMode(mode); };
 
   return <main className="app-shell">
     <header className="topbar">
@@ -95,8 +97,8 @@ export default function App() {
       <div className="viewer-card">
         <div className="viewer-topline"><div><span className="live-dot"/> 3D FACE STUDIO</div><span className="viewer-hint">{renderMode==='head'?'DRAG TO ORBIT · PINCH TO ZOOM':'PINCH TO ZOOM · SUBTLE 3D MOTION'}</span></div>
         {face&&<div className="render-mode-switch" role="group" aria-label="Rendering mode">
-          <button type="button" className={renderMode==='portrait'?'active':''} onClick={()=>setRenderMode('portrait')} aria-pressed={renderMode==='portrait'}>2.5D Portrait</button>
-          <button type="button" className={renderMode==='head'?'active':''} onClick={()=>setRenderMode('head')} aria-pressed={renderMode==='head'}>Experimental 3D Face</button>
+          <button type="button" className={renderMode==='portrait'?'active':''} onClick={()=>switchMode('portrait')} aria-pressed={renderMode==='portrait'}>2.5D Portrait</button>
+          <button type="button" className={renderMode==='head'?'active':''} onClick={()=>switchMode('head')} aria-pressed={renderMode==='head'}>Experimental 3D Face</button>
           {renderMode==='head'&&<button type="button" className={wireframe?'active':''} onClick={()=>setWireframe(v=>!v)} aria-pressed={wireframe}>Wireframe</button>}
         </div>}
         <div className="viewer-stage">
@@ -106,6 +108,7 @@ export default function App() {
             <button className="primary-button" onClick={() => inputRef.current?.click()} disabled={busy}><span>＋</span> Upload a photo</button>
             <small>JPG, PNG or WebP · Up to 12 MB</small>
           </div>}
+          {face && photo && <div className="model-tag synthetic-preview-label">SYNTHETIC PREVIEW</div>}
           {busy && <div className="processing"><div className="spinner"/><span>{status}</span></div>}
 
         </div>
@@ -114,21 +117,21 @@ export default function App() {
 
       <aside className="control-panel">
         <div className="panel-heading"><div><span className="section-kicker">CUSTOMIZE</span><h2>Expressions</h2></div><span className="panel-icon">✳</span></div>
-        <p className="panel-description">{renderMode==='head'?'Experimental landmark surface: drag to rotate and pinch to zoom. Facial rig controls are available in 2.5D mode.':'Move the controls to animate your portrait.'}</p>
-        <div className="background-picker"><span>BACKGROUND</span><div><button type="button" className={background === 'original' ? 'selected' : ''} onClick={() => setBackground('original')} aria-pressed={background === 'original'}>Original Background</button><button type="button" className={background === 'white' ? 'selected' : ''} onClick={() => setBackground('white')} aria-pressed={background === 'white'}><i className="swatch swatch-white"/> White</button><button type="button" className={background === 'blue' ? 'selected' : ''} onClick={() => setBackground('blue')} aria-pressed={background === 'blue'}><i className="swatch swatch-blue"/> Blue</button></div></div>
-        <div className="control-group"><div className="control-label"><span className="control-symbol">⌣</span><div><b>Smile</b><small>Lift the corners of the mouth</small></div><output>{Math.round(smile)}%</output></div><input aria-label="Smile amount" type="range" min="0" max="100" value={smile} onChange={e => setSmile(Number(e.target.value))} style={{'--range': smile + '%'}} disabled={!face}/><div className="range-ends"><span>Neutral</span><span>Big smile</span></div></div>
-        <div className="control-group"><div className="control-label"><span className="control-symbol eye-symbol">◉</span><div><b>Blink</b><small>Close both eyes</small></div><output>{Math.round(blink)}%</output></div><input aria-label="Blink amount" type="range" min="0" max="100" value={blink} onChange={e => setBlink(Number(e.target.value))} style={{'--range': blink + '%'}} disabled={!face}/><div className="range-ends"><span>Open</span><span>Closed</span></div></div>
+        <p className="panel-description">{renderMode==='head'?'3D inspection only: dragging orbits the entire scene, including the photo backing. Facial expressions and head animation are not supported here. Switch to 2.5D Portrait for approximate creative effects.':'Move the controls to animate your portrait.'}</p>
+        <div className="background-picker"><span>BACKGROUND</span><div><button type="button" className={background === 'original' ? 'selected' : ''} onClick={() => setBackground('original')} disabled={renderMode==='head'} aria-pressed={background === 'original'}>Original Background</button><button type="button" className={background === 'white' ? 'selected' : ''} onClick={() => setBackground('white')} disabled={renderMode==='head'} aria-pressed={background === 'white'}><i className="swatch swatch-white"/> White</button><button type="button" className={background === 'blue' ? 'selected' : ''} onClick={() => setBackground('blue')} disabled={renderMode==='head'} aria-pressed={background === 'blue'}><i className="swatch swatch-blue"/> Blue</button></div></div>
+        <div className="control-group"><div className="control-label"><span className="control-symbol">⌣</span><div><b>Smile</b><small>Lift the corners of the mouth</small></div><output>{Math.round(smile)}%</output></div><input aria-label="Smile amount" type="range" min="0" max="100" value={smile} onChange={e => setSmile(Number(e.target.value))} style={{'--range': smile + '%'}} disabled={!portraitControlsEnabled}/><div className="range-ends"><span>Neutral</span><span>Big smile</span></div></div>
+        <div className="control-group"><div className="control-label"><span className="control-symbol eye-symbol">◉</span><div><b>Blink</b><small>Close both eyes</small></div><output>{Math.round(blink)}%</output></div><input aria-label="Blink amount" type="range" min="0" max="100" value={blink} onChange={e => setBlink(Number(e.target.value))} style={{'--range': blink + '%'}} disabled={!portraitControlsEnabled}/><div className="range-ends"><span>Open</span><span>Closed</span></div></div>
         <div className="panel-divider"/>
         <div className="quick-title">FACE MOVEMENT</div>
         <div className="movement-grid">
-          <button onClick={() => {setAutoAnimate(false);setTurn(-1)}} disabled={!face}>← Turn left</button>
-          <button onClick={() => {setAutoAnimate(false);setTurn(1)}} disabled={!face}>Turn right →</button>
-          <button onClick={() => {setAutoAnimate(false);setTurn(0)}} disabled={!face}>↔ Center</button>
-          <button className={autoAnimate ? 'auto-active' : ''} onClick={() => {setTurn(0);setAutoAnimate(v => !v)}} disabled={!face}>{autoAnimate ? 'Ⅱ Stop auto' : '▶ Auto motion'}</button>
+          <button onClick={() => {setAutoAnimate(false);setTurn(-1)}} disabled={!portraitControlsEnabled}>← Turn left</button>
+          <button onClick={() => {setAutoAnimate(false);setTurn(1)}} disabled={!portraitControlsEnabled}>Turn right →</button>
+          <button onClick={() => {if(renderMode==='head') setCameraReset(v=>v+1); else {setAutoAnimate(false);setTurn(0);}}} disabled={!face}>{renderMode==='head'?'↔ Center view':'↔ Center'}</button>
+          <button className={autoAnimate ? 'auto-active' : ''} onClick={() => {setTurn(0);setAutoAnimate(v => !v)}} disabled={!portraitControlsEnabled}>{autoAnimate ? 'Ⅱ Stop auto' : '▶ Auto motion'}</button>
         </div>
         <div className="panel-divider"/>
         <div className="quick-title">QUICK EXPRESSIONS</div>
-        <div className="preset-grid"><button onClick={() => {setSmile(0);setBlink(0)}} disabled={!face}><span>😐</span> Neutral</button><button onClick={() => {setSmile(85);setBlink(0)}} disabled={!face}><span>😊</span> Smile</button><button onClick={() => {setSmile(0);setBlink(100)}} disabled={!face}><span>😑</span> Blink</button><button onClick={() => {setSmile(65);setBlink(35)}} disabled={!face}><span>😄</span> Happy</button></div>
+        <div className="preset-grid"><button onClick={() => {setSmile(0);setBlink(0)}} disabled={!portraitControlsEnabled}><span>😐</span> Neutral</button><button onClick={() => {setSmile(85);setBlink(0)}} disabled={!portraitControlsEnabled}><span>😊</span> Smile</button><button onClick={() => {setSmile(0);setBlink(100)}} disabled={!portraitControlsEnabled}><span>😑</span> Blink</button><button onClick={() => {setSmile(65);setBlink(35)}} disabled={!portraitControlsEnabled}><span>😄</span> Happy</button></div>
         <div className="tip-box"><span>✦</span><p><b>Pro tip</b> Use a well-lit photo with your face looking directly at the camera for the best result.</p></div>
         <button className="secondary-upload" onClick={() => inputRef.current?.click()} disabled={busy}><span>↑</span> {face ? 'Upload another photo' : 'Choose a photo'}</button>
         {error && <div className="error-message" role="alert">{error}</div>}
