@@ -42,6 +42,7 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
     const host = mountRef.current;
     if (!host) return undefined;
     let disposed = false, frame = 0, observer;
+    const resources = [];
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#111520');
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
@@ -64,20 +65,25 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
       const aspect = image.naturalWidth / image.naturalHeight;
       const height = 2.8, width = height * aspect;
       const portraitTexture = new THREE.TextureLoader().load(photo.url);
+      resources.push(portraitTexture);
       portraitTexture.colorSpace = THREE.SRGBColorSpace;
       const portrait = new THREE.Mesh(
         new THREE.PlaneGeometry(width, height),
         new THREE.MeshBasicMaterial({ map: portraitTexture })
       );
+      resources.push(portrait.geometry, portrait.material);
       scene.add(portrait);
 
       const faceTexture = new THREE.TextureLoader().load(photo.url);
+      resources.push(faceTexture);
       faceTexture.colorSpace = THREE.SRGBColorSpace;
       const geometry = makeGeometry(landmarks, width, height);
+      resources.push(geometry);
       const material = new THREE.MeshBasicMaterial({
         map: faceTexture, vertexColors: true, transparent: true,
         depthWrite: false, side: THREE.DoubleSide, toneMapped: false
       });
+      resources.push(material);
       const faceMesh = new THREE.Mesh(geometry, material);
       faceMesh.position.z = 0.012;
       scene.add(faceMesh);
@@ -142,6 +148,7 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
 
     return () => {
       disposed = true; cancelAnimationFrame(frame); observer?.disconnect(); controls.dispose();
+      resources.forEach(resource => resource.dispose());
       renderer.dispose();
       if (renderer.domElement.parentNode === host) host.removeChild(renderer.domElement);
     };
