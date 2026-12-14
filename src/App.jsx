@@ -79,7 +79,7 @@ export default function App() {
 
   const reset = () => { setSmile(0); setBlink(0); setTurn(0); setAutoAnimate(false); };
 
-  const buildId = import.meta.env.VITE_BUILD_ID || 'local-dev';
+  const buildId = (import.meta.env.VITE_BUILD_ID || '0.1.0').slice(0, 7);
 
   return <main className="app-shell">
     <header className="topbar">
