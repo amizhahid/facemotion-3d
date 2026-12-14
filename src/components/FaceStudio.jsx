@@ -172,7 +172,7 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
     const camera=new THREE.OrthographicCamera(-1,1,1,-1,.01,50);
     let renderer;
     try {
-      renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
+      renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
       renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
       renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NoToneMapping;
       host.appendChild(renderer.domElement);
