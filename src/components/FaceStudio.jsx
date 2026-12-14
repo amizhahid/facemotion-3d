@@ -146,9 +146,19 @@ function createHeadVolume(group, faceWidth, faceHeight, skinColor) {
   );
   neck.position.set(0, -faceHeight * 0.53, -faceWidth * 0.16);
   group.add(neck);
+
+  // Upper torso and shoulders, sized relative to the detected face so the
+  // portrait is framed as a bust rather than a floating head.
+  const shoulders = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 48, 32),
+    new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.94 })
+  );
+  shoulders.scale.set(faceWidth * 1.18, faceHeight * 0.34, faceWidth * 0.34);
+  shoulders.position.set(0, -faceHeight * 0.91, -faceWidth * 0.13);
+  group.add(shoulders);
 }
 
-export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, autoAnimate = false }) {
+export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, autoAnimate = false, background = 'blue' }) {
   const mountRef = useRef(null);
   const stateRef = useRef({ smile, blink, turn, autoAnimate });
   useEffect(() => { stateRef.current = { smile, blink, turn, autoAnimate }; }, [smile, blink, turn, autoAnimate]);
@@ -159,7 +169,7 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
     let disposed = false, frame = 0, observer;
     const resources = [];
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#111520');
+    scene.background = new THREE.Color(background === 'white' ? '#f5f7fb' : '#b9d9f5');
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -233,9 +243,9 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
         camera.aspect = w / h;
         const fov = THREE.MathUtils.degToRad(camera.fov);
         camera.position.set(0, 0, Math.max(
-          faceHeight * 0.78 / (2 * Math.tan(fov / 2)),
-          faceWidth * 1.35 / (2 * Math.tan(fov / 2) * camera.aspect)
-        ) * 1.45);
+          faceHeight * 1.72 / (2 * Math.tan(fov / 2)),
+          faceWidth * 2.75 / (2 * Math.tan(fov / 2) * camera.aspect)
+        ) * 1.12);
         camera.lookAt(0, 0, 0);
         camera.updateProjectionMatrix();
       };
@@ -290,7 +300,7 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
       renderer.dispose();
       if (renderer.domElement.parentNode === host) host.removeChild(renderer.domElement);
     };
-  }, [photo.url, landmarks]);
+  }, [photo.url, landmarks, background]);
 
   return <div className="three-mount" ref={mountRef} aria-label="Interactive estimated 2.5D head with textured facial surface and expression animation."/>;
 }
