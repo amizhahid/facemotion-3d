@@ -1,49 +1,59 @@
 # FaceMotion 3D
 
-A browser-first experiment that turns one portrait photo into an interactive, textured 3D facial surface.
+A browser-only portrait animation experiment. The uploaded photo is processed on the visitor's device using MediaPipe Tasks Vision and rendered with Three.js.
 
-## Current MVP
-- Upload one JPG, PNG, or WebP portrait (up to 12 MB).
-- Run MediaPipe Face Landmarker in the browser.
-- Build a textured triangular facial mesh from detected landmarks.
-- Rotate the face with pointer or touch; zoom with the mouse wheel or trackpad.
-- Adjust experimental smile and blink deformations.
-- Use quick expression presets.
+## Cost and privacy policy
 
-> **Reconstruction note:** A single 2D photo does not contain the unseen sides or back of a head. This MVP creates a front-facing 3D facial surface with estimated depth, not a complete photorealistic 360-degree head. Expression deformation is experimental and does not yet provide production-grade facial rigging.
+- **No paid AI models.**
+- **No Cloudflare Workers AI calls** (not even optional inference calls).
+- **No GPU server, hosted inference endpoint, or paid AI API.**
+- Cloudflare is used only to serve the static website.
+- Face detection, landmark extraction, mesh generation and animation run in the visitor's browser.
+- The uploaded portrait is not sent to an application backend.
+- MediaPipe's WASM runtime and model are downloaded from their public CDN/model host and cached by the browser.
+
+This project must not add paid AI services or incur inference charges. Any future optional Cloudflare Workers AI integration must be explicitly verified as free-tier-only, disabled by default, and protected against paid fallback. The current implementation makes no Workers AI requests.
+
+## Current browser MVP
+
+- Upload one JPG, PNG or WebP portrait (up to 12 MB).
+- Detect a single face with MediaPipe Face Landmarker.
+- Build a textured 468-landmark facial surface using canonical MediaPipe face topology.
+- Keep the full original portrait visible.
+- Provide experimental smile, blink and subtle idle movement controls.
+- Render locally with Three.js.
+
+## Important reconstruction limitation
+
+A single front-facing 2D photograph does not contain the unseen side or back of a person's head. This browser-only MVP is a 2.5D facial surface with estimated depth, not a complete photorealistic 360-degree head. Strong side turns and anatomically accurate expression changes cannot be guaranteed from this input alone. Do not present approximate deformation as full 3D reconstruction.
 
 ## Stack
+
 - React + Vite
 - Three.js
-- MediaPipe Tasks Vision (Face Landmarker)
-- Delaunator triangulation
-- Browser-first processing; the uploaded photo is not sent to an application backend.
+- MediaPipe Tasks Vision Face Landmarker
+- Browser WebGL and Canvas APIs
 
-## Run locally
+## Development
+
 ```bash
 npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. Use a clear, front-facing, evenly lit photo with one visible face. The first analysis downloads the MediaPipe model and WASM runtime from their public hosting locations.
-
 ## Production build
+
 ```bash
 npm run build
 npm run preview
 ```
 
-## Deploy with Cloudflare Pages
-1. Create a Pages project and connect this GitHub repository.
-2. Select **Vite** as the framework preset.
-3. Set the build command to `npm run build`.
-4. Set the build output directory to `dist`.
-5. Deploy.
+## Cloudflare deployment
 
-No server-side secrets or paid AI API keys are required for this MVP.
-
-## Privacy
-Photo decoding, landmark detection, and mesh generation happen in the browser. Face photos are not uploaded to an application server. The MediaPipe runtime and model are fetched from public CDNs/model hosting.
+- Build command: `npm run build`
+- Output directory: `dist`
+- For the existing Workers static-assets setup, Wrangler serves the generated `dist` directory as configured in `wrangler.jsonc`.
 
 ## License
+
 MIT. See [LICENSE](./LICENSE).
