@@ -35,7 +35,7 @@ export default function FaceHead3D({photo,landmarks,wireframe=false}) {
     const scene=new THREE.Scene();scene.background=new THREE.Color('#111522');
     const camera=new THREE.PerspectiveCamera(32,1,.01,100);
     try{
-      renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
+      renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true,powerPreference:'high-performance'});
       renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.outputColorSpace=THREE.SRGBColorSpace;
       host.appendChild(renderer.domElement);
     }catch(e){setStatus('');setError('WebGL could not initialize on this device.');return ()=>{disposed=true;};}
