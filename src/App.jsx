@@ -59,11 +59,14 @@ export default function App() {
         const result = detector.detect(image);
         if (!result.faceLandmarks?.length) throw new Error('No face detected. Try a clear, front-facing portrait with one visible face.');
         const landmarks = result.faceLandmarks[0].map(({ x, y, z }) => ({ x, y, z }));
-        setPhoto(previous => {
-          if (previous?.url) URL.revokeObjectURL(previous.url);
-          return { url, width: image.naturalWidth, height: image.naturalHeight, name: file.name };
+        setPhoto({ url, width: image.naturalWidth, height: image.naturalHeight, name: file.name });
+        setFace({
+          landmarks,
+          blendshapes: result.faceBlendshapes?.[0]?.categories ?? [],
+          transformationMatrix: result.facialTransformationMatrixes?.[0]?.data
+            ? Array.from(result.facialTransformationMatrixes[0].data)
+            : null
         });
-        setFace({ landmarks, blendshapes: result.faceBlendshapes?.[0]?.categories ?? [] });
         setSmile(0); setBlink(0); setTurn(0); setAutoAnimate(false); setStatus('Face ready');
       } catch (e) {
         URL.revokeObjectURL(url);
@@ -75,6 +78,8 @@ export default function App() {
   };
 
   const reset = () => { setSmile(0); setBlink(0); setTurn(0); setAutoAnimate(false); };
+
+  const buildId = import.meta.env.VITE_BUILD_ID || 'local-dev';
 
   return <main className="app-shell">
     <header className="topbar">
@@ -92,7 +97,7 @@ export default function App() {
       <div className="viewer-card">
         <div className="viewer-topline"><div><span className="live-dot"/> 3D FACE STUDIO</div><span className="viewer-hint">PINCH TO ZOOM · SUBTLE 3D MOTION</span></div>
         <div className="viewer-stage">
-          {face && photo ? <FaceStudio photo={photo} landmarks={face.landmarks} smile={smile} blink={blink} turn={turn} autoAnimate={autoAnimate} background={background}/> : <div className="empty-state">
+          {face && photo ? <FaceStudio photo={photo} landmarks={face.landmarks} blendshapes={face.blendshapes} transformationMatrix={face.transformationMatrix} smile={smile} blink={blink} turn={turn} autoAnimate={autoAnimate} background={background}/> : <div className="empty-state">
             <div className="face-orbit"><div className="orbit-ring ring-one"/><div className="orbit-ring ring-two"/><div className="face-placeholder"><div className="placeholder-eyes"><i/><i/></div><div className="placeholder-nose"/><div className="placeholder-mouth"/></div><span className="spark spark-a">✦</span><span className="spark spark-b">✧</span></div>
             <h2>Your 3D face starts here</h2><p>Upload a clear, front-facing photo to create your model.</p>
             <button className="primary-button" onClick={() => inputRef.current?.click()} disabled={busy}><span>＋</span> Upload a photo</button>
@@ -129,7 +134,7 @@ export default function App() {
     </section>
 
     <section className="steps-row"><div><span>01</span><b>Upload</b><small>Choose one portrait</small></div><i>→</i><div><span>02</span><b>Reconstruct</b><small>Detect facial geometry</small></div><i>→</i><div><span>03</span><b>Animate</b><small>Make it your own</small></div></section>
-    <footer className="footer"><span>© 2026 FaceMotion 3D</span><span>Made for curious faces. <a href="https://github.com/amizhahid/facemotion-3d" target="_blank" rel="noreferrer">Open source ↗</a></span></footer>
+    <footer className="footer"><span>© 2026 FaceMotion 3D · Build {buildId}</span><span>Made for curious faces. <a href="https://github.com/amizhahid/facemotion-3d" target="_blank" rel="noreferrer">Open source ↗</a></span></footer>
     <input ref={inputRef} className="hidden-input" type="file" accept="image/png,image/jpeg,image/webp" onChange={e => {handleFile(e.target.files?.[0]);e.target.value='';}} />
   </main>;
 }
