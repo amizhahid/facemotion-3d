@@ -118,6 +118,78 @@ function sampleSkinColor(image, points) {
   return new THREE.Color((rgb[0] / count) / 255, (rgb[1] / count) / 255, (rgb[2] / count) / 255);
 }
 
+function addPhotoBasedEyes(group, landmarks, width, height, centerX, centerY, faceWidth) {
+  // FaceLandmarker supplies two 5-point iris rings (468-472 and 473-477).
+  // The old renderer discarded these ten landmarks, leaving only the pale
+  // sclera pixels from the portrait visible in the generated face.
+  const irisSets = [[468, 469, 470, 471, 472], [473, 474, 475, 476, 477]];
+  const fallbackCenters = [
+    { x: (landmarks[33].x + landmarks[133].x) / 2, y: (landmarks[33].y + landmarks[133].y) / 2 },
+    { x: (landmarks[362].x + landmarks[263].x) / 2, y: (landmarks[362].y + landmarks[263].y) / 2 }
+  ];
+  const dark = new THREE.MeshBasicMaterial({ color: '#241711' });
+  const irisMaterial = new THREE.MeshBasicMaterial({ color: '#553321' });
+  const pupilMaterial = new THREE.MeshBasicMaterial({ color: '#100d0b' });
+  const glintMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  for (let eye = 0; eye < 2; eye++) {
+    const ids = irisSets[eye];
+    const hasIris = ids.every(index => landmarks[index]);
+    const center = hasIris ? landmarks[ids[0]] : fallbackCenters[eye];
+    const edgeA = hasIris ? landmarks[ids[1]] : landmarks[EYES[eye].corners[0]];
+    const edgeB = hasIris ? landmarks[ids[3]] : landmarks[EYES[eye].corners[1]];
+    const radius = Math.max(faceWidth * 0.018, Math.hypot((edgeA.x - edgeB.x) * width, (edgeA.y - edgeB.y) * height) * (hasIris ? 0.34 : 0.12));
+    const nx = (center.x - 0.5) / 0.245, ny = (center.y - 0.49) / 0.32;
+    const dome = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+    const z = -center.z * width * 0.62 + dome * 0.085 + faceWidth * 0.19 + 0.018;
+    const x = (center.x - 0.5) * width - centerX;
+    const y = (0.5 - center.y) * height - centerY;
+    const iris = new THREE.Group();
+    iris.position.set(x, y, z);
+    iris.scale.set(1, 0.82, 1);
+    const ring = new THREE.Mesh(new THREE.CircleGeometry(radius * 1.12, 40), dark);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 40), irisMaterial);
+    const pupil = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.43, 32), pupilMaterial);
+    const glint = new THREE.Mesh(new THREE.CircleGeometry(radius * 0.14, 20), glintMaterial);
+    ring.position.z = 0.001; disc.position.z = 0.002; pupil.position.z = 0.003;
+    glint.position.set(-radius * 0.22, radius * 0.24, 0.004);
+    iris.add(ring, disc, pupil, glint);
+    group.add(iris);
+  }
+}
+
+function createDetailedEars(group, faceWidth, faceHeight, skinColor) {
+  const skin = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.88 });
+  const shadow = new THREE.MeshStandardMaterial({ color: skinColor.clone().multiplyScalar(0.66), roughness: 1 });
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Group();
+    ear.position.set(side * faceWidth * 0.515, -faceHeight * 0.015, -faceWidth * 0.015);
+    ear.rotation.z = side * -0.12;
+    const outer = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), skin);
+    outer.scale.set(faceWidth * 0.064, faceHeight * 0.12, faceWidth * 0.042);
+    ear.add(outer);
+    const concha = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 20), shadow);
+    concha.scale.set(faceWidth * 0.025, faceHeight * 0.064, faceWidth * 0.012);
+    concha.position.set(-side * faceWidth * 0.006, -faceHeight * 0.002, faceWidth * 0.038);
+    ear.add(concha);
+    const lobe = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 16), skin);
+    lobe.scale.set(faceWidth * 0.031, faceHeight * 0.038, faceWidth * 0.028);
+    lobe.position.set(0, -faceHeight * 0.083, faceWidth * 0.006);
+    ear.add(lobe);
+    const helixPoints = [];
+    for (let i = 0; i <= 24; i++) {
+      const angle = -Math.PI * 0.82 + (Math.PI * 1.62 * i / 24);
+      helixPoints.push(new THREE.Vector3(
+        Math.cos(angle) * faceWidth * 0.045,
+        Math.sin(angle) * faceHeight * 0.087,
+        faceWidth * 0.035
+      ));
+    }
+    const helix = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helixPoints), 32, faceWidth * 0.008, 8, false), skin);
+    ear.add(helix);
+    group.add(ear);
+  }
+}
+
 function createHeadVolume(group, faceWidth, faceHeight, skinColor) {
   // A softly shaded ellipsoid gives the single-photo face estimated side and
   // cranium volume. It is deliberately described as 2.5D, not unseen anatomy.
@@ -131,14 +203,7 @@ function createHeadVolume(group, faceWidth, faceHeight, skinColor) {
   head.position.set(0, 0, -faceWidth * 0.13);
   group.add(head);
 
-  const earGeometry = new THREE.SphereGeometry(1, 24, 20);
-  const earMaterial = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.9 });
-  for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(earGeometry, earMaterial);
-    ear.scale.set(faceWidth * 0.075, faceHeight * 0.105, faceWidth * 0.075);
-    ear.position.set(side * faceWidth * 0.515, -faceHeight * 0.015, -faceWidth * 0.045);
-    group.add(ear);
-  }
+  createDetailedEars(group, faceWidth, faceHeight, skinColor);
 
   const neck = new THREE.Mesh(
     new THREE.CylinderGeometry(faceWidth * 0.19, faceWidth * 0.22, faceHeight * 0.38, 32),
@@ -231,6 +296,7 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
       // MediaPipe's nose depth still supplies local relief across the surface.
       mesh.position.set(-centerX, -centerY, faceWidth * 0.19);
       faceGroup.add(mesh);
+      addPhotoBasedEyes(faceGroup, landmarks, width, height, centerX, centerY, faceWidth);
 
       buildExpressionTargets(geometry, points, width, height);
       mesh.updateMorphTargets();
