@@ -20,7 +20,8 @@ This project must not add paid AI services or incur inference charges. Any futur
 - Detect a single face with MediaPipe Face Landmarker.
 - Build a continuous photo-textured portrait grid; the full source image remains the texture, avoiding cut-out facial holes.
 - Estimate localized facial depth from MediaPipe landmarks and keep the portrait background stationary during subtle depth reprojection.
-- Use Face Landmarker for static facial landmarks. Blendshape coefficients and facial transformation matrices are currently disabled because the present renderer does not implement a valid rig that can consume them without corrupting the neutral source image.
+- Use Face Landmarker for static facial landmarks. Blendshape coefficients and facial transformation matrices are currently disabled because the current renderers do not implement a valid rig that can consume them without corrupting the neutral source image.
+- Offer a separate experimental 3D facial surface mode built from MediaPipe's 468-vertex triangulated face topology and per-image 3D landmarks, with camera orbit, zoom and wireframe inspection. This is a real triangulated facial surface, but not a complete skull/head or FLAME-fitted identity model.
 - Optionally segment the person locally in the browser to replace the background; if segmentation cannot load, the original background is retained.
 - Provide experimental smile, eyelid-compression blink and subtle idle movement controls.
 - Render locally with Three.js.
@@ -78,6 +79,8 @@ The following is an engineering assessment of public implementations, not a clai
 
 ### Consequence for the current release
 
-There is no verified, suitably licensed, ready-to-run neural portrait reconstruction model in this repository. Adding ONNX Runtime Web alone would not create one. The current FaceStudio remains a lightweight 2.5D fallback. It is not presented as a genuine 3D head.
+There is no verified, suitably licensed, ready-to-run neural portrait reconstruction model in this repository. Adding ONNX Runtime Web alone would not create one. The current FaceStudio remains a lightweight 2.5D fallback. The separate experimental mode builds a real, open-front facial surface from MediaPipe's 3D landmarks and canonical triangulation; it is not a complete head because there is no skull, ears, scalp or unseen back surface. The 3D surface uses estimated per-image landmark depth and original-photo UV coordinates, not FLAME identity coefficients.
 
-No model weights have been downloaded, added to the public repository, or executed on Android in this phase. Model sizes, peak RAM, inference latency and frame rate for the candidate models remain **unmeasured** on the target device.
+**FLAME 2023 Open blocker:** the official license permits use under CC-BY, but the official Downloads link redirects to the FLAME account sign-in page. This environment has no registered FLAME account or authorized model download. The licensed model asset and its blendshape basis are therefore not available to fit, convert or redistribute in this commit. We have not substituted restricted DECA/EMOCA assets or 3DDFA-V2's modified BFM2009 model (academic-only use). A FLAME numerical fitter cannot be honestly implemented without the actual licensed model basis and topology.
+
+No FLAME weights have been downloaded, added to the public repository, or executed on Android. The MediaPipe-only surface's Android frame rate and memory use remain **unmeasured** until run on a physical Android Chrome device.
