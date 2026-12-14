@@ -12,3 +12,14 @@
 .three-mount{position:relative;width:100%;height:100%;touch-action:none}.three-mount canvas{display:block;width:100%;height:100%;touch-action:none}
 
 .render-mode-switch{display:flex;flex-wrap:wrap;gap:7px;padding:9px 12px;background:#121626;border-bottom:1px solid #ffffff12}.render-mode-switch button{border:1px solid #ffffff20;background:#ffffff08;color:#bfc4d5;border-radius:8px;padding:7px 10px;font-size:10px}.render-mode-switch button.active{border-color:#8e82ff;background:#8e82ff25;color:#e4e0ff}.experimental-head{background:#111522}.head-mode-caption{position:absolute;left:12px;bottom:10px;color:#c5c9d7;background:#111522bb;padding:6px 8px;border-radius:6px;font-size:8px;letter-spacing:.8px;pointer-events:none}.experimental-head .renderer-status{top:20px;transform:translateX(-50%);white-space:nowrap}
+
+
+/* Separate procedural avatar renderer: only the head pivot is animated. */
+.stylized-avatar{position:absolute;inset:0;touch-action:none;background:radial-gradient(ellipse at 50% 42%,#303952 0%,#171d2d 56%,#111522 100%)}
+.stylized-avatar canvas{touch-action:none}
+.stylized-avatar .head-mode-caption{z-index:3;pointer-events:none}
+.render-mode-switch button{min-height:34px}
+@media(max-width:680px){.render-mode-switch{gap:5px;padding:8px}.render-mode-switch button{font-size:9px;padding:7px 8px}}
+
+.synthetic-preview-label{background:#101522ed;border:1px solid #a9adbf99;color:#fff;font-size:10px;font-weight:700;letter-spacing:.7px;z-index:4;pointer-events:none}
+.background-picker button:disabled,.control-group input:disabled{opacity:.4;cursor:not-allowed}

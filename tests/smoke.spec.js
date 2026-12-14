@@ -108,7 +108,7 @@ test('experimental 3D face mode creates an orbitable WebGL surface and wireframe
   page.on('pageerror', error => pageErrors.push(error.message));
   await page.goto('/');
   await uploadLicensedFixture(page);
-  await page.getByRole('button', { name: 'Experimental 3D Face' }).click();
+  await page.getByRole('button', { name: 'Experimental Mesh Inspection' }).click();
   const surface = page.getByTestId('experimental-3d-head');
   const canvas = surface.locator('canvas');
   await expect(canvas).toBeVisible({ timeout: 30000 });
