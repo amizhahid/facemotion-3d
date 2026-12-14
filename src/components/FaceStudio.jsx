@@ -1,245 +1,185 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { FACEMESH_TESSELATION } from '../face-mesh-triangulation.js';
+import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision';
 
-// MediaPipe Face Mesh oval, clockwise around the visible facial boundary.
-const FACE_OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
-const EYE_RINGS = [[33,160,158,133,153,144,145,163], [362,385,387,263,373,380,374,390]];
-const MOUTH_RING = [61,146,91,181,84,17,314,405,321,375,291,308,324,318,402,317,14,87,178,88,95,78];
+const SEGMENTER_WASM='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+const SEGMENTER_MODEL='https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite';
+const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const EYES=[{upper:[159,158,157,160],lower:[145,153,154,144],corners:[33,133]},{upper:[386,387,385,388],lower:[374,380,381,373],corners:[362,263]}];
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
+const inside=(x,y,poly)=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>y)!==(b.y>y))&&(x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x))c=!c;}return c;};
 
-const clamp = (v, a=0, b=1) => Math.max(a, Math.min(b, v));
-const smoothstep = (a,b,x) => { const t=clamp((x-a)/(b-a)); return t*t*(3-2*t); };
-
-function createPortraitTextures(image, landmarks) {
-  const canvas = document.createElement('canvas');
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(image, 0, 0);
-
-  // Remove only the interior face from the backing photograph. The original
-  // photo remains intact everywhere else: hair, ears, neck, shoulders, clothes.
-  // The textured landmark mesh fills this opening with the exact source pixels.
-  ctx.save();
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.beginPath();
-  FACE_OVAL.forEach((index, i) => {
-    const p = landmarks[index];
-    const x = p.x * canvas.width, y = p.y * canvas.height;
-    if (i === 0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
-  });
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  const backing = new THREE.CanvasTexture(canvas);
-  backing.colorSpace = THREE.SRGBColorSpace;
-  backing.generateMipmaps = true;
-  backing.minFilter = THREE.LinearMipmapLinearFilter;
-  backing.magFilter = THREE.LinearFilter;
-
-  const face = new THREE.Texture(image);
-  face.colorSpace = THREE.SRGBColorSpace;
-  face.generateMipmaps = true;
-  face.minFilter = THREE.LinearMipmapLinearFilter;
-  face.magFilter = THREE.LinearFilter;
-  face.needsUpdate = true;
-  return { backing, face };
+async function segmentPortrait(image) {
+  let segmenter;
+  try {
+    const vision=await FilesetResolver.forVisionTasks(SEGMENTER_WASM);
+    segmenter=await ImageSegmenter.createFromOptions(vision,{
+      baseOptions:{modelAssetPath:SEGMENTER_MODEL,delegate:'CPU'},
+      runningMode:'IMAGE',outputCategoryMask:true,outputConfidenceMasks:false
+    });
+    const result=segmenter.segment(image);
+    const mask=result.categoryMask;
+    if(!mask) return null;
+    const data=mask.getAsUint8Array();
+    return {data,width:mask.width,height:mask.height};
+  } catch (error) {
+    console.warn('Portrait segmentation unavailable; using original background.',error);
+    return null;
+  } finally { segmenter?.close?.(); }
 }
 
-function buildFaceGeometry(landmarks, width, height) {
-  const points = landmarks.slice(0, 468);
-  const zValues = points.map(p => p.z ?? 0).sort((a,b)=>a-b);
-  const zNear = zValues[Math.floor(zValues.length * 0.05)];
-  const zFar = zValues[Math.floor(zValues.length * 0.95)];
-  const zRange = Math.max(1e-5, zFar - zNear);
-  const positions = new Float32Array(points.length * 3);
-  const uvs = new Float32Array(points.length * 2);
-
-  points.forEach((p, i) => {
-    // Use the source image's normalized coordinates without a second crop or
-    // an assumed portrait aspect ratio. MediaPipe z is relative to image width.
-    positions[i*3] = (p.x - 0.5) * width;
-    positions[i*3+1] = (0.5 - p.y) * height;
-    const normalizedDepth = clamp(((p.z ?? 0) - zNear) / zRange);
-    positions[i*3+2] = (1 - normalizedDepth) * Math.min(width, height) * 0.075;
-    uvs[i*2] = p.x;
-    uvs[i*2+1] = 1 - p.y;
-  });
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions,3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs,2));
-  geometry.setIndex(FACEMESH_TESSELATION);
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-function makePortraitPlane(width,height,texture,z) {
-  const geometry = new THREE.PlaneGeometry(width,height,1,1);
-  const material = new THREE.MeshBasicMaterial({
-    map:texture, transparent:true, depthWrite:false,
-    side:THREE.DoubleSide, toneMapped:false
-  });
-  const plane = new THREE.Mesh(geometry,material);
-  plane.position.z = z;
-  return plane;
-}
-
-function makeFacialExpressionTargets(geometry, landmarks, width, height) {
-  // Localized low-amplitude shape targets. These do not fabricate eyeballs or
-  // replace eye pixels. They provide subtle motion only; natural closure from
-  // one still photo remains an approximation without a fitted eyelid rig.
-  const base = geometry.attributes.position.array;
-  const makeTarget = (name, anchors, radius, dx, dy, dz=0) => {
-    const target = new Float32Array(base.length);
-    const anchorPoints = anchors.map(i=>landmarks[i]);
-    for (let i=0;i<468;i++) {
-      const p=landmarks[i];
-      let weight=0;
-      for(const q of anchorPoints) {
-        const d=Math.hypot((p.x-q.x)*1.15,p.y-q.y);
-        weight=Math.max(weight,Math.exp(-Math.pow(d/radius,2)));
-      }
-      target[i*3]=base[i*3]+dx*width*weight;
-      target[i*3+1]=base[i*3+1]+dy*height*weight;
-      target[i*3+2]=base[i*3+2]+dz*width*weight;
+function createPhotoTexture(image,mask,background) {
+  const canvas=document.createElement('canvas');
+  canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(image,0,0);
+  if(mask){
+    const maskCanvas=document.createElement('canvas');
+    maskCanvas.width=mask.width;maskCanvas.height=mask.height;
+    const mctx=maskCanvas.getContext('2d');
+    const imageData=mctx.createImageData(mask.width,mask.height);
+    for(let i=0;i<mask.data.length;i++){
+      // SelfieSegmenter category 1 is person; soften the binary edge.
+      const a=mask.data[i]===1?255:0;
+      const j=i*4;imageData.data[j]=255;imageData.data[j+1]=255;imageData.data[j+2]=255;imageData.data[j+3]=a;
     }
-    const attr=new THREE.Float32BufferAttribute(target,3);
-    attr.name=name;
-    return attr;
-  };
-  geometry.morphAttributes.position=[
-    makeTarget('smile',[61,291,78,308],0.085,0,0.014,0.004),
-    makeTarget('blink',EYE_RINGS.flat(),0.052,0,-0.002,0.002),
-    makeTarget('browRaise',[70,63,105,300,293,334],0.07,0,0.008,0)
-  ];
-  geometry.morphTargetsRelative=false;
+    mctx.putImageData(imageData,0,0);
+    const alpha=document.createElement('canvas');
+    alpha.width=canvas.width;alpha.height=canvas.height;
+    const actx=alpha.getContext('2d');
+    actx.drawImage(maskCanvas,0,0,canvas.width,canvas.height);
+    const source=ctx.getImageData(0,0,canvas.width,canvas.height);
+    const maskPixels=actx.getImageData(0,0,canvas.width,canvas.height).data;
+    for(let i=0;i<source.data.length;i+=4) source.data[i+3]=maskPixels[i+3];
+    ctx.putImageData(source,0,0);
+  }
+  const texture=new THREE.CanvasTexture(canvas);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  texture.generateMipmaps=true;
+  texture.minFilter=THREE.LinearMipmapLinearFilter;
+  texture.magFilter=THREE.LinearFilter;
+  texture.needsUpdate=true;
+  return texture;
 }
 
-export default function FaceStudio({ photo, landmarks, smile=0, blink=0, turn=0, autoAnimate=false, background='white' }) {
+function buildPortraitGrid(width,height,landmarks,cols=120,rows=120) {
+  const positions=[],uvs=[],indices=[],depths=[],faceWeights=[],eyeWeights=[],mouthWeights=[];
+  const oval=OVAL.map(i=>landmarks[i]);
+  const zs=landmarks.slice(0,468).map(p=>p.z??0).sort((a,b)=>a-b);
+  const zMin=zs[Math.floor(zs.length*.05)],zMax=zs[Math.floor(zs.length*.95)];
+  const zSpan=Math.max(1e-5,zMax-zMin);
+  for(let y=0;y<=rows;y++) for(let x=0;x<=cols;x++){
+    const u=x/cols,v=y/rows;
+    const nx=(u-.5),ny=(v-.5);
+    let z=0,weight=0;
+    if(inside(u,v,oval)){
+      // Inverse-distance interpolation from nearby MediaPipe landmarks.
+      const nearest=landmarks.slice(0,468).map((p,i)=>({i,d:(p.x-u)**2+(p.y-v)**2})).sort((a,b)=>a.d-b.d).slice(0,6);
+      let sum=0,total=0;
+      for(const n of nearest){const w=1/Math.max(1e-5,n.d);sum+=clamp(((landmarks[n.i].z??0)-zMin)/zSpan)*w;total+=w;}
+      const edge= Math.min(...oval.map(p=>Math.hypot((p.x-u)*1.1,p.y-v)));
+      weight=smooth(0,.055,edge);
+      z=(sum/total)*Math.min(width,height)*.075*weight;
+    }
+    positions.push(nx*width,(.5-v)*height,z);
+    uvs.push(u,1-v);depths.push(z);faceWeights.push(weight);
+    const eye=EYES.reduce((m,e)=>Math.max(m,...[...e.upper,...e.lower].map(i=>Math.exp(-(((landmarks[i].x-u)**2+(landmarks[i].y-v)**2)/.0012)))),0);
+    eyeWeights.push(eye*weight);
+    const mouth=[61,291,78,308].reduce((m,i)=>Math.max(m,Math.exp(-(((landmarks[i].x-u)**2+(landmarks[i].y-v)**2)/.002))),0);
+    mouthWeights.push(mouth*weight);
+  }
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+    const a=y*(cols+1)+x,b=a+1,c=a+cols+1,d=c+1;
+    indices.push(a,c,b,b,c,d);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
+  return {geometry:g,base:new Float32Array(positions),depths,faceWeights,eyeWeights,mouthWeights,cols,rows};
+}
+
+export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoAnimate=false,background='white',blendshapes=[],transformationMatrix=null}) {
   const mountRef=useRef(null);
-  const stateRef=useRef({smile,blink,turn,autoAnimate});
-  useEffect(()=>{stateRef.current={smile,blink,turn,autoAnimate};},[smile,blink,turn,autoAnimate]);
+  const stateRef=useRef({smile,blink,turn,autoAnimate,blendshapes,transformationMatrix});
+  useEffect(()=>{stateRef.current={smile,blink,turn,autoAnimate,blendshapes,transformationMatrix};},[smile,blink,turn,autoAnimate,blendshapes,transformationMatrix]);
 
   useEffect(()=>{
-    const host=mountRef.current;
-    if(!host || !photo?.url || !landmarks?.length) return undefined;
-    let disposed=false, raf=0, observer=null;
+    const host=mountRef.current;if(!host||!photo?.url||!landmarks?.length)return;
+    let disposed=false,raf=0,observer=null;
     const scene=new THREE.Scene();
-    scene.background=new THREE.Color(background==='white'?'#ffffff':'#b9d9f5');
-    const camera=new THREE.PerspectiveCamera(32,1,0.01,100);
+    const bg=background==='white'?'#ffffff':'#b9d9f5';
+    scene.background=new THREE.Color(bg);
+    const camera=new THREE.OrthographicCamera(-1,1,1,-1,.01,50);
     const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
-    renderer.outputColorSpace=THREE.SRGBColorSpace;
-    renderer.toneMapping=THREE.NoToneMapping;
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
+    renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NoToneMapping;
     host.appendChild(renderer.domElement);
-
-    const controls=new OrbitControls(camera,renderer.domElement);
-    controls.enableDamping=true;
-    controls.dampingFactor=0.08;
-    controls.enablePan=false;
-    controls.enableRotate=false;
-    controls.enableZoom=true;
-    controls.minDistance=0.8;
-    controls.maxDistance=8;
-
     const image=new Image();
-    image.onload=()=>{
-      if(disposed) return;
-      const imageWidth=image.naturalWidth;
-      const imageHeight=image.naturalHeight;
-      const aspect=imageWidth/imageHeight;
-      // Fit the entire uploaded photograph. This preserves hair, ears, neck,
-      // shoulders and clothing instead of synthesizing replacement anatomy.
-      const worldHeight=3.2;
-      const worldWidth=worldHeight*aspect;
-      const portraitGroup=new THREE.Group();
-      scene.add(portraitGroup);
-
-      const textures=createPortraitTextures(image,landmarks);
-      const backing=makePortraitPlane(worldWidth,worldHeight,textures.backing,-0.018);
-      portraitGroup.add(backing);
-
-      const faceGeometry=buildFaceGeometry(landmarks,worldWidth,worldHeight);
-      makeFacialExpressionTargets(faceGeometry,landmarks,worldWidth,worldHeight);
-      const faceMaterial=new THREE.MeshBasicMaterial({
-        map:textures.face, side:THREE.DoubleSide, toneMapped:false
-      });
-      const faceMesh=new THREE.Mesh(faceGeometry,faceMaterial);
-      faceMesh.position.z=0.002;
-      faceMesh.updateMorphTargets();
-      portraitGroup.add(faceMesh);
-
+    const resources=[];
+    image.onload=async()=>{
+      if(disposed)return;
+      const width=2.8*(image.naturalWidth/image.naturalHeight),height=2.8;
+      const mask=await segmentPortrait(image);
+      if(disposed)return;
+      const texture=createPhotoTexture(image,mask,background);resources.push(texture);
+      // One continuous grid covers every pixel. The facial region is displaced
+      // in depth but remains textured by the same photograph: no oval cutout,
+      // disconnected face patch, eye holes or inner-mouth holes.
+      const grid=buildPortraitGrid(width,height,landmarks);
+      resources.push(grid.geometry);
+      const material=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide,toneMapped:false,transparent:true,depthWrite:true});
+      resources.push(material);
+      const portrait=new THREE.Mesh(grid.geometry,material);scene.add(portrait);
       const resize=()=>{
-        const w=host.clientWidth||640, h=host.clientHeight||480;
+        const w=host.clientWidth||640,h=host.clientHeight||480;
         renderer.setSize(w,h,false);
-        camera.aspect=w/h;
-        const vertical=worldHeight/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)));
-        const horizontal=worldWidth/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)*camera.aspect));
-        camera.position.set(0,0,Math.max(vertical,horizontal)*1.08);
-        camera.lookAt(0,0,0);
-        camera.updateProjectionMatrix();
+        const viewHeight=height*1.08,viewWidth=viewHeight*w/h;
+        camera.left=-viewWidth/2;camera.right=viewWidth/2;camera.top=viewHeight/2;camera.bottom=-viewHeight/2;
+        camera.position.set(0,0,10);camera.lookAt(0,0,0);camera.updateProjectionMatrix();
       };
-      observer=new ResizeObserver(resize);
-      observer.observe(host);
-      resize();
-
+      observer=new ResizeObserver(resize);observer.observe(host);resize();
+      const pos=grid.geometry.attributes.position;
       const clock=new THREE.Clock();
-      let yaw=0,pitch=0,smileNow=0,blinkNow=0,browNow=0;
-      let nextBlink=2.3,blinkAt=-10,nextSmile=6,smileAt=-10;
-      const smileIndex=faceMesh.morphTargetDictionary.smile;
-      const blinkIndex=faceMesh.morphTargetDictionary.blink;
-      const browIndex=faceMesh.morphTargetDictionary.browRaise;
-
+      let yaw=0,smileNow=0,blinkNow=0;
       const render=()=>{
-        if(disposed) return;
-        raf=requestAnimationFrame(render);
-        const t=clock.getElapsedTime();
-        const s=stateRef.current;
-        if(t>nextBlink){blinkAt=t;nextBlink=t+3.4+Math.random()*2.8;}
-        if(t>nextSmile){smileAt=t;nextSmile=t+7+Math.random()*5;}
-        const autoBlink=s.autoAnimate?Math.exp(-Math.pow((t-blinkAt-0.12)/0.105,2)):0;
-        const autoSmile=s.autoAnimate?Math.exp(-Math.pow((t-smileAt-0.5)/0.75,2))*0.22:0;
-        blinkNow+=(clamp(s.blink/100+autoBlink)-blinkNow)*0.22;
-        smileNow+=(clamp(s.smile/100+autoSmile)-smileNow)*0.16;
-        browNow+=(clamp(autoSmile*0.35)-browNow)*0.12;
-        faceMesh.morphTargetInfluences[blinkIndex]=blinkNow;
-        faceMesh.morphTargetInfluences[smileIndex]=smileNow;
-        faceMesh.morphTargetInfluences[browIndex]=browNow;
-
-        // A single-photo portrait is deliberately limited to a small angle.
-        const targetYaw=THREE.MathUtils.clamp(s.turn,-1,1)*THREE.MathUtils.degToRad(12)
-          +(s.autoAnimate?Math.sin(t*0.34)*THREE.MathUtils.degToRad(4):0);
-        const targetPitch=s.autoAnimate?Math.sin(t*0.21)*THREE.MathUtils.degToRad(2.5):0;
-        yaw+=(targetYaw-yaw)*0.075;
-        pitch+=(targetPitch-pitch)*0.075;
-        portraitGroup.rotation.y=yaw;
-        portraitGroup.rotation.x=pitch;
-        controls.update();
+        if(disposed)return;raf=requestAnimationFrame(render);
+        const t=clock.getElapsedTime(),s=stateRef.current;
+        const blend=(name)=>{const c=s.blendshapes?.find(x=>x.categoryName===name);return c?.score??0;};
+        const smileTarget=clamp(s.smile/100+blend('mouthSmileLeft')*.12+blend('mouthSmileRight')*.12);
+        const blinkTarget=clamp(s.blink/100+Math.max(blend('eyeBlinkLeft'),blend('eyeBlinkRight'))*.08);
+        const idleBlink=s.autoAnimate?Math.exp(-Math.pow((t%4.8-0.12)/.1,2)):0;
+        smileNow+=(clamp(smileTarget+(s.autoAnimate?Math.max(0,Math.sin(t*.7))*.08:0)-0)-smileNow)*.16;
+        blinkNow+=(clamp(blinkTarget+idleBlink)-blinkNow)*.24;
+        const angle=THREE.MathUtils.clamp(s.turn,-1,1)*THREE.MathUtils.degToRad(12)+(s.autoAnimate?Math.sin(t*.35)*THREE.MathUtils.degToRad(3):0);
+        yaw+=(angle-yaw)*.09;
+        const arr=pos.array,base=grid.base;
+        for(let i=0;i<arr.length/3;i++){
+          const k=i*3,w=grid.faceWeights[i],ew=grid.eyeWeights[i],mw=grid.mouthWeights[i],z=grid.depths[i];
+          // Localized depth reprojection: only the detected head/face region
+          // shifts. The photo background and outer portrait boundary stay still.
+          const headYaw=Math.sin(yaw)*z*w;
+          arr[k]=base[k]-headYaw;
+          arr[k+1]=base[k+1]+mw*height*.012*smileNow;
+          // Approximate eyelid closure by vertically compressing the original
+          // eye pixels around the eye line; no artificial iris or sclera is drawn.
+          arr[k+1]+=(ew*height*.018*blinkNow)*(base[k+1]<0?1:-1);
+          arr[k+2]=z*Math.cos(yaw);
+        }
+        pos.needsUpdate=true;grid.geometry.computeVertexNormals();
         renderer.render(scene,camera);
       };
       render();
-
-      // Keep references reachable for deterministic teardown.
-      cleanupResources.push(()=>{textures.backing.dispose();textures.face.dispose();faceGeometry.dispose();faceMaterial.dispose();backing.geometry.dispose();backing.material.dispose();});
     };
-    image.onerror=()=>{if(!disposed) host.dataset.error='Could not load portrait';};
+    image.onerror=()=>{if(!disposed)host.dataset.error='Could not load portrait';};
     image.src=photo.url;
-
-    const cleanupResources=[];
-    return ()=>{
-      disposed=true;
-      cancelAnimationFrame(raf);
-      observer?.disconnect();
-      controls.dispose();
-      cleanupResources.forEach(fn=>fn());
-      renderer.dispose();
-      if(renderer.domElement.parentNode===host) host.removeChild(renderer.domElement);
+    return()=>{
+      disposed=true;cancelAnimationFrame(raf);observer?.disconnect();
+      resources.forEach(r=>r.dispose());renderer.dispose();
+      if(renderer.domElement.parentNode===host)host.removeChild(renderer.domElement);
     };
   },[photo.url,landmarks,background]);
 
-  return <div className="three-mount" ref={mountRef} aria-label="Photo-preserving depth-enhanced 2.5D portrait with conservative head motion."/>;
+  return <div className="three-mount" ref={mountRef} aria-label="Continuous photo-textured portrait mesh with locally estimated facial depth."/>;
 }
