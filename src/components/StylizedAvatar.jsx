@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -14,6 +14,7 @@ function makeMesh(geometry, material, position, parent, scale) {
 
 export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAnimate = false, resetToken = 0 }) {
   const hostRef = useRef(null);
+  const [error, setError] = useState('');
   const controlsRef = useRef({ smile, blink, turn, autoAnimate, resetToken });
   useEffect(() => { controlsRef.current = { smile, blink, turn, autoAnimate, resetToken }; }, [smile, blink, turn, autoAnimate, resetToken]);
 
@@ -36,7 +37,7 @@ export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAni
       renderer.setClearColor('#151a2a', 1);
       host.appendChild(renderer.domElement);
     } catch {
-      host.dataset.error = 'WebGL is unavailable in this browser.';
+      setError('WebGL is unavailable in this browser.');
       return undefined;
     }
 
@@ -116,7 +117,7 @@ export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAni
     resize();
 
     let yaw = 0;
-    let targetYaw = 0;
+    let targetYaw = clamp(turn, -1, 1) * 0.48;
     let drag = null;
     let currentSmile = 0;
     let currentBlink = 0;
@@ -124,9 +125,9 @@ export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAni
     let lastTurn = turn;
     let wasAuto = autoAnimate;
     const onDown = event => {
-      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (drag || controlsRef.current.autoAnimate || (event.pointerType === 'mouse' && event.button !== 0)) return;
       drag = { id: event.pointerId, x: event.clientX, yaw: targetYaw };
-      renderer.domElement.setPointerCapture?.(event.pointerId);
+      try { renderer.domElement.setPointerCapture?.(event.pointerId); } catch { /* Synthetic pointer events may not have active capture. */ }
     };
     const onMove = event => {
       if (!drag || drag.id !== event.pointerId) return;
@@ -139,6 +140,7 @@ export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAni
     renderer.domElement.addEventListener('pointermove', onMove);
     renderer.domElement.addEventListener('pointerup', onUp);
     renderer.domElement.addEventListener('pointercancel', onUp);
+    renderer.domElement.addEventListener('lostpointercapture', onUp);
 
     const clock = new THREE.Clock();
     const render = () => {
@@ -146,18 +148,15 @@ export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAni
       raf = requestAnimationFrame(render);
       const t = clock.getElapsedTime();
       const state = controlsRef.current;
-      if (state.resetToken !== lastReset) {
+      const explicitCommand = state.resetToken !== lastReset || state.turn !== lastTurn;
+      if (explicitCommand || (wasAuto && !state.autoAnimate)) {
         lastReset = state.resetToken;
-        targetYaw = 0;
-      }
-      if (state.turn !== lastTurn) {
         lastTurn = state.turn;
+        drag = null;
         targetYaw = clamp(state.turn, -1, 1) * 0.48;
       }
       if (state.autoAnimate) {
         targetYaw = Math.sin(t * 0.72) * 0.22;
-      } else if (wasAuto) {
-        targetYaw = 0;
       }
       wasAuto = state.autoAnimate;
       yaw = ease(yaw, targetYaw, 0.13);
@@ -177,6 +176,7 @@ export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAni
       if (cheekL) { cheekL.scale.y = 0.62 + currentSmile * 0.12; cheekL.position.y = -0.08 + currentSmile * 0.025; }
       if (cheekR) { cheekR.scale.y = 0.62 + currentSmile * 0.12; cheekR.position.y = -0.08 + currentSmile * 0.025; }
       renderer.render(scene, camera);
+      host.dataset.rendered = 'true';
     };
     render();
 
@@ -188,6 +188,8 @@ export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAni
       renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('pointerup', onUp);
       renderer.domElement.removeEventListener('pointercancel', onUp);
+      renderer.domElement.removeEventListener('lostpointercapture', onUp);
+      delete host.dataset.rendered;
       renderer.dispose();
       if (renderer.domElement.parentNode === host) host.removeChild(renderer.domElement);
       scene.traverse(object => {
@@ -198,6 +200,7 @@ export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAni
   }, []);
 
   return <div ref={hostRef} className="three-mount stylized-avatar" data-testid="stylized-avatar" aria-label="Stylized articulated 3D avatar. Drag to rotate the head; torso and background remain fixed.">
+    {error && <div className="renderer-error" role="alert" data-testid="renderer-error">{error}</div>}
     <div className="head-mode-caption">STYLIZED 3D AVATAR · SYNTHETIC · BODY FIXED</div>
   </div>;
 }
