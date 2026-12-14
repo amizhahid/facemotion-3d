@@ -93,7 +93,7 @@ function buildPortraitGrid(width,height,landmarks,cols=80,rows=80) {
       for(const n of nearest){const w=1/Math.max(1e-5,n.d);sum+=clamp(((n.p.z??0)-zMin)/zSpan)*w;total+=w;}
       const edge= Math.min(...oval.map(p=>Math.hypot((p.x-u)*1.1,p.y-v)));
       weight=smooth(0,.055,edge);
-      z=(sum/total)*Math.min(width,height)*.075*weight;
+      z=(1-sum/total)*Math.min(width,height)*.075*weight;
     }
     positions.push(nx*width,(.5-v)*height,z);
     uvs.push(u,1-v);depths.push(z);faceWeights.push(weight);
@@ -154,7 +154,7 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
       const resize=()=>{
         const w=host.clientWidth||640,h=host.clientHeight||480;
         renderer.setSize(w,h,false);
-        const viewHeight=height*1.08,viewWidth=viewHeight*w/h;
+        const viewHeight=Math.max(height,width/(w/h))*1.08,viewWidth=viewHeight*w/h;
         camera.left=-viewWidth/2;camera.right=viewWidth/2;camera.top=viewHeight/2;camera.bottom=-viewHeight/2;
         camera.position.set(0,0,10);camera.lookAt(0,0,0);camera.updateProjectionMatrix();
       };
@@ -179,7 +179,7 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
           // Localized depth reprojection: only the detected head/face region
           // shifts. The photo background and outer portrait boundary stay still.
           const headYaw=Math.sin(yaw)*z*w;
-          arr[k]=base[k]-headYaw;
+          arr[k]=base[k]-headYaw+Math.sign(base[k])*mw*width*.006*smileNow;
           arr[k+1]=base[k+1]+mw*height*.012*smileNow;
           // Approximate eyelid closure by vertically compressing the original
           // eye pixels around the eye line; no artificial iris or sclera is drawn.
