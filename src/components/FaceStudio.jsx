@@ -166,7 +166,7 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
         yaw+=(angle-yaw)*.09;
         const arr=pos.array,base=grid.base;
         for(let i=0;i<arr.length/3;i++){
-          const k=i*3,w=grid.faceWeights[i],ew=grid.eyeWeights[i],mw=grid.mouthWeights[i],z=grid.depths[i];
+          const k=i*3,w=grid.faceWeights[i],ew=grid.eyeWeights[i],eyeY=grid.eyeCenters[i],mw=grid.mouthWeights[i],z=grid.depths[i];
           // Localized depth reprojection: only the detected head/face region
           // shifts. The photo background and outer portrait boundary stay still.
           const headYaw=Math.sin(yaw)*z*w;
