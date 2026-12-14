@@ -248,6 +248,7 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
         pos.needsUpdate=true;
         controls?.update();
         renderer.render(scene,camera);
+        if(!host.dataset.rendered)host.dataset.rendered='true';
       };
       render();
       } catch(error) {
