@@ -30,15 +30,22 @@ async function pixels(canvas) {
     const ctx = snapshot.getContext('2d');
     ctx.drawImage(image,0,0);
     const w = snapshot.width, h = snapshot.height;
+    const rgba = ctx.getImageData(0,0,w,h).data;
     const sample = (points) => points.flatMap(([x,y]) => {
-      return [...ctx.getImageData(Math.floor(w*x), Math.floor(h*y),1,1).data];
+      const i = 4 * (Math.floor(w*x) + Math.floor(h*y)*w);
+      return Array.from(rgba.subarray(i,i+4));
     });
     const head = [];
     for (let y=.25; y<=.58; y+=.035) for (let x=.34; x<=.66; x+=.035) head.push([x,y]);
+    // The avatar mouth projects below the old head grid's y=.58 cutoff.
+    // Dense feature-specific regions avoid missing narrow cartoon features.
+    const mouth = [], eyes = [];
+    for (let y=.59; y<=.74; y+=.006) for(let x=.37; x<=.63; x+=.006) mouth.push([x,y]);
+    for (let y=.42; y<=.57; y+=.008) for(let x=.32; x<=.68; x+=.008) eyes.push([x,y]);
     const torso = [];
     for (let y=.76; y<=.94; y+=.045) for (let x=.36; x<=.64; x+=.04) torso.push([x,y]);
     const background = [[.04,.08],[.96,.08],[.04,.92],[.96,.92]];
-    return { head: sample(head), torso: sample(torso), background: sample(background) };
+    return { head: sample(head), mouth: sample(mouth), eyes: sample(eyes), torso: sample(torso), background: sample(background) };
   }, png.toString('base64'));
 }
 
@@ -68,15 +75,18 @@ test('stylized avatar expressions and head rotation change rendered head pixels 
   await expect.poll(async()=>changed(neutral.head,(await pixels(canvas)).head,18),{timeout:5000}).toBeLessThanOrEqual(2);
   const centered=await pixels(canvas);
   await page.getByRole('button',{name:/smile/i}).last().click();
-  await page.waitForTimeout(500);
+  await expect(page.getByLabel('Smile amount')).toHaveValue('85');
+  await expect.poll(async()=>changed(centered.mouth,(await pixels(canvas)).mouth,24),{timeout:5000}).toBeGreaterThan(8);
   const smiling=await pixels(canvas);
-  expect(changed(centered.head,smiling.head,8)).toBeGreaterThan(0);
   expect(changed(centered.torso,smiling.torso,8)).toBe(0);
-
+  expect(changed(centered.background,smiling.background,8)).toBe(0);
+  await page.getByRole('button',{name:/neutral/i}).click();
+  await expect.poll(async()=>changed(neutral.mouth,(await pixels(canvas)).mouth,24),{timeout:5000}).toBeLessThanOrEqual(2);
+  const beforeBlink=await pixels(canvas);
   await page.getByRole('button',{name:/blink/i}).last().click();
-  await page.waitForTimeout(500);
+  await expect(page.getByLabel('Blink amount')).toHaveValue('100');
+  await expect.poll(async()=>changed(beforeBlink.eyes,(await pixels(canvas)).eyes,24),{timeout:5000}).toBeGreaterThan(8);
   const blinking=await pixels(canvas);
-  expect(changed(smiling.head,blinking.head,8)).toBeGreaterThan(0);
   await page.getByRole('button',{name:/auto motion/i}).click();
   await page.waitForTimeout(900);
   const moving=await pixels(canvas);
