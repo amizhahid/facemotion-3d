@@ -187,6 +187,21 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
       };
       observer = new ResizeObserver(resize); observer.observe(host); resize();
 
+      const resize = () => {
+        const w = host.clientWidth || 640, h = host.clientHeight || 500;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        const fov = THREE.MathUtils.degToRad(camera.fov);
+        camera.position.set(0, 0, Math.max(
+          height / (2 * Math.tan(fov / 2)),
+          width / (2 * Math.tan(fov / 2) * camera.aspect)
+        ) * 1.12);
+        camera.updateProjectionMatrix();
+      };
+      observer = new ResizeObserver(resize);
+      observer.observe(host);
+      resize();
+
       const clock = new THREE.Clock();
       let nextBlink = 2.4, blinkStart = -10, nextSmile = 6, smileStart = -10;
       const animate = () => {
@@ -195,8 +210,6 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
         const t = clock.getElapsedTime(), state = stateRef.current;
         if (t > nextBlink) { blinkStart = t; nextBlink = t + 3.8 + Math.random() * 2.6; }
         if (t > nextSmile) { smileStart = t; nextSmile = t + 8 + Math.random() * 5; }
-        const blinkPulse = Math.exp(-Math.pow((t - blinkStart - 0.12) / 0.105, 2));
-        const smilePulse = Math.exp(-Math.pow((t - smileStart - 0.55) / 0.8, 2));
         const blinkPulse = Math.exp(-Math.pow((t - blinkStart - 0.12) / 0.105, 2));
         const smilePulse = Math.exp(-Math.pow((t - smileStart - 0.55) / 0.8, 2));
         const blinkAmount = clamp(state.blink / 100 + (state.autoAnimate ? blinkPulse : 0));
