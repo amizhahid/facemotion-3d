@@ -86,7 +86,7 @@ export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAni
       makeMesh(new THREE.SphereGeometry(0.075, 16, 12), iris, [0, 0, 0.052], eyeGroup, [1, 1, 0.42]);
       makeMesh(new THREE.SphereGeometry(0.036, 12, 10), pupil, [0, 0, 0.078], eyeGroup, [1, 1, 0.45]);
       const lid = makeMesh(new THREE.SphereGeometry(0.18, 20, 14), skinLight, [0, 0.02, 0.11], eyeGroup, [1.25, 0.02, 0.4]);
-      eyes.push({ lid, side });
+      eyes.push({ lid, group: eyeGroup, side });
     }
 
     const mouth = new THREE.Group();
@@ -168,13 +168,14 @@ export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAni
       const idleBlink = state.autoAnimate ? Math.pow(Math.max(0, Math.cos(t * 1.8)), 32) * 0.92 : 0;
       const lidClose = Math.max(currentBlink, idleBlink);
       for (const eye of eyes) {
+        eye.group.scale.y = 1 - currentSmile * 0.12;
         eye.lid.scale.y = 0.02 + lidClose * 0.205;
         eye.lid.position.y = 0.075 - lidClose * 0.055;
       }
       mouth.scale.y = 0.45 + currentSmile * 1.35;
       mouth.position.y = -0.22 - currentSmile * 0.015;
-      if (cheekL) cheekL.scale.y = 0.62 + currentSmile * 0.12;
-      if (cheekR) cheekR.scale.y = 0.62 + currentSmile * 0.12;
+      if (cheekL) { cheekL.scale.y = 0.62 + currentSmile * 0.12; cheekL.position.y = -0.08 + currentSmile * 0.025; }
+      if (cheekR) { cheekR.scale.y = 0.62 + currentSmile * 0.12; cheekR.position.y = -0.08 + currentSmile * 0.025; }
       renderer.render(scene, camera);
     };
     render();
