@@ -131,6 +131,12 @@ test('touch pointer gestures do not trigger portrait expression controls', async
   const canvas = page.getByTestId('portrait-renderer').locator('canvas');
   const before = await sampleCanvas(canvas);
   const box = await canvas.boundingBox();
+  // Playwright dispatches untrusted pointer events; stub capture APIs so this
+  // test exercises app event routing without pretending to be hardware input.
+  await canvas.evaluate(el => {
+    el.setPointerCapture = () => {};
+    el.releasePointerCapture = () => {};
+  });
   await canvas.dispatchEvent('pointerdown', {
     pointerId: 7, pointerType: 'touch', isPrimary: true,
     clientX: box.x + box.width * .5, clientY: box.y + box.height * .5,
