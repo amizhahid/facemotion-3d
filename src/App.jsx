@@ -70,12 +70,12 @@ export default function App() {
     <section className="intro" id="top">
       <div className="eyebrow"><span/> YOUR PHOTO. A NEW DIMENSION.</div>
       <h1>Bring your face <em>to life.</em></h1>
-      <p>Turn one portrait into an interactive 3D face. Rotate it, shape an expression, and explore the details — right in your browser.</p>
+      <p>Turn one portrait into a depth-enhanced face experience. Explore subtle head movement and shape expressions — right in your browser.</p>
     </section>
 
     <section className="workspace">
       <div className="viewer-card">
-        <div className="viewer-topline"><div><span className="live-dot"/> 3D FACE STUDIO</div><span className="viewer-hint">PINCH TO ZOOM · USE FACE CONTROLS</span></div>
+        <div className="viewer-topline"><div><span className="live-dot"/> 3D FACE STUDIO</div><span className="viewer-hint">PINCH TO ZOOM · SUBTLE 3D MOTION</span></div>
         <div className="viewer-stage">
           {face && photo ? <FaceStudio photo={photo} landmarks={face.landmarks} smile={smile} blink={blink} turn={turn} autoAnimate={autoAnimate}/> : <div className="empty-state">
             <div className="face-orbit"><div className="orbit-ring ring-one"/><div className="orbit-ring ring-two"/><div className="face-placeholder"><div className="placeholder-eyes"><i/><i/></div><div className="placeholder-nose"/><div className="placeholder-mouth"/></div><span className="spark spark-a">✦</span><span className="spark spark-b">✧</span></div>
