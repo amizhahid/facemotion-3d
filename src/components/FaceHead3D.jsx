@@ -72,8 +72,8 @@ export default function FaceHead3D({photo,landmarks,wireframe=false}) {
         setStatus('Rendering portrait…');
         const render=()=>{if(disposed)return;raf=requestAnimationFrame(render);controls.update();renderer.render(scene,camera);};
         render();
-        renderer.domElement.addEventListener('webglcontextlost',onContextLost);
         const onContextLost=(event)=>{event.preventDefault();if(!disposed){setStatus('');setError('WebGL context was lost. Reload the page to render this portrait again.');}};
+        renderer.domElement.addEventListener('webglcontextlost',onContextLost);
         requestAnimationFrame(()=>{if(!disposed){setStatus('');host.dataset.rendered='true';}});
       }catch(e){console.error('Experimental 3D surface failed',e);setStatus('');setError(e?.message||'Could not build the 3D face surface.');}
     };
