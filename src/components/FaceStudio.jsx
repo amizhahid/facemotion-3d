@@ -134,7 +134,7 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
           positions.array[i * 3 + 1] = y + mouth * s * (Math.abs(p.x - 0.5) > 0.045 ? 0.025 : -0.008);
           // Approximate lid closure by drawing upper/lower lid landmarks toward each other.
           const eyeCenterY = p.y < 0.43 ? 0.405 : 0.405;
-          positions.array[i * 3 + 1] -= eye * b * (p.y < eyeCenterY ? -0.012 : 0.012);
+          positions.array[i * 3 + 1] -= eye * b * (p.y < eyeCenterY ? 0.012 : -0.012);
           positions.array[i * 3 + 2] = base[i * 3 + 2] + Math.abs(side) * yaw * 0.025;
         }
         positions.needsUpdate = true;
