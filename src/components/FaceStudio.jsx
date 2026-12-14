@@ -7,6 +7,7 @@ const SEGMENTER_WASM='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.
 const SEGMENTER_MODEL='https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite';
 const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
 const EYES=[{upper:[159,158,157,160],lower:[145,153,154,144],corners:[33,133]},{upper:[386,387,385,388],lower:[374,380,381,373],corners:[362,263]}];
+function rendererMaxTextureSize(){try{const c=document.createElement('canvas');const gl=c.getContext('webgl2')||c.getContext('webgl');return gl?.getParameter(gl.MAX_TEXTURE_SIZE)||4096;}catch{return 4096;}}
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
 const inside=(x,y,poly)=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>y)!==(b.y>y))&&(x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x))c=!c;}return c;};
@@ -58,20 +59,26 @@ async function segmentPortrait(image,cacheKey){
 }
 
 function createPhotoTexture(image,mask,background) {
+  const maxTexture=rendererMaxTextureSize();
+  const scale=Math.min(1,maxTexture/image.naturalWidth,maxTexture/image.naturalHeight);
   const canvas=document.createElement('canvas');
-  canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
   const ctx=canvas.getContext('2d',{willReadFrequently:true});
-  ctx.drawImage(image,0,0);
-  if(mask){
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  if(mask && background!=='original'){
     const maskCanvas=document.createElement('canvas');
     maskCanvas.width=mask.width;maskCanvas.height=mask.height;
     const mctx=maskCanvas.getContext('2d');
+    if(mask.width!==image.naturalWidth || mask.height!==image.naturalHeight || mask.data.length!==mask.width*mask.height) throw new Error('Invalid segmentation mask dimensions; using original photo.');
     const imageData=mctx.createImageData(mask.width,mask.height);
+    let foreground=0;
     for(let i=0;i<mask.data.length;i++){
       // SelfieSegmenter category 1 is person; soften the binary edge.
-      const a=mask.data[i]===1?255:0;
+      const a=mask.data[i]===1?255:0;if(a)foreground++;
       const j=i*4;imageData.data[j]=255;imageData.data[j+1]=255;imageData.data[j+2]=255;imageData.data[j+3]=a;
     }
+    const coverage=foreground/mask.data.length;
+    if(!Number.isFinite(coverage)||coverage<0.04||coverage>0.98) throw new Error('Segmentation mask failed foreground validation; using original photo.');
     mctx.putImageData(imageData,0,0);
     const alpha=document.createElement('canvas');
     alpha.width=canvas.width;alpha.height=canvas.height;
@@ -81,7 +88,8 @@ function createPhotoTexture(image,mask,background) {
     actx.filter='none';
     const source=ctx.getImageData(0,0,canvas.width,canvas.height);
     const maskPixels=actx.getImageData(0,0,canvas.width,canvas.height).data;
-    for(let i=0;i<source.data.length;i+=4) source.data[i+3]=maskPixels[i+3];
+    let visible=0;for(let i=0;i<source.data.length;i+=4){source.data[i+3]=maskPixels[i+3];if(maskPixels[i+3]>32)visible++;}
+    if(visible<canvas.width*canvas.height*.035) throw new Error('Segmentation removed too much of the portrait; using original photo.');
     ctx.putImageData(source,0,0);
   }
   const texture=new THREE.CanvasTexture(canvas);
@@ -180,9 +188,13 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
       if(disposed)return;
       const width=2.8*(image.naturalWidth/image.naturalHeight),height=2.8;
       try {
-      const mask=await segmentPortrait(image,photo.url);
+      let mask=null;
+      if(background!=='original') mask=await segmentPortrait(image,photo.url);
       if(disposed)return;
-      const texture=createPhotoTexture(image,mask,background);resources.push(texture);
+      let texture;
+      try{texture=createPhotoTexture(image,mask,background);}
+      catch(maskError){console.warn('Segmentation rejected; rendering original photograph.',maskError);texture=createPhotoTexture(image,null,'original');}
+      resources.push(texture);
       // One continuous grid covers every pixel. The facial region is displaced
       // in depth but remains textured by the same photograph: no oval cutout,
       // disconnected face patch, eye holes or inner-mouth holes.
@@ -253,7 +265,7 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
   },[photo.url,landmarks,background]);
 
   return <div className="three-mount" ref={mountRef} data-testid="portrait-renderer" aria-label="Continuous photo-textured portrait mesh with locally estimated facial depth.">
-    {loading&&<div className="renderer-status" role="status">Preparing portrait renderer…</div>}
+    {loading&&<div className="renderer-status" role="status">Preparing texture · Rendering portrait…</div>}
     {renderError&&<div className="renderer-error" role="alert" data-testid="renderer-error">{renderError}</div>}
   </div>;
 }
