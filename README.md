@@ -18,21 +18,25 @@ This project must not add paid AI services or incur inference charges. Any futur
 
 - Upload one JPG, PNG or WebP portrait (up to 12 MB).
 - Detect a single face with MediaPipe Face Landmarker.
-- Build a textured 468-landmark facial surface using canonical MediaPipe face topology.
-- Keep the full original portrait visible.
-- Provide experimental smile, blink and subtle idle movement controls.
+- Build a continuous photo-textured portrait grid; the full source image remains the texture, avoiding cut-out facial holes.
+- Estimate localized facial depth from MediaPipe landmarks and keep the portrait background stationary during subtle depth reprojection.
+- Use MediaPipe blendshape coefficients and facial transformation matrices as inputs to experimental expression/pose controls.
+- Optionally segment the person locally in the browser to replace the background; if segmentation cannot load, the original background is retained.
+- Provide experimental smile, eyelid-compression blink and subtle idle movement controls.
 - Render locally with Three.js.
 
 ## Important reconstruction limitation
 
-A single front-facing 2D photograph does not contain the unseen side or back of a person's head. This browser-only MVP is a 2.5D facial surface with estimated depth, not a complete photorealistic 360-degree head. Strong side turns and anatomically accurate expression changes cannot be guaranteed from this input alone. Do not present approximate deformation as full 3D reconstruction.
+A single front-facing 2D photograph does not contain the unseen side or back of a person's head. This browser-only MVP remains an estimated 2.5D portrait, not a complete photorealistic 360-degree head. The eyelid and smile deformations are approximations; a single still image cannot reveal hidden eyelid skin, teeth, mouth interior or unseen head surfaces. Strong side turns and anatomically accurate expression changes cannot be guaranteed. Do not present approximate deformation as full 3D reconstruction.
 
 ## Stack
 
 - React + Vite
 - Three.js
-- MediaPipe Tasks Vision Face Landmarker
+- MediaPipe Tasks Vision Face Landmarker and Image Segmenter
 - Browser WebGL and Canvas APIs
+
+The optional background-removal model is Google's MediaPipe Selfie Segmenter (FP16, approximately 250 KB), licensed under Apache 2.0. It runs locally through MediaPipe Image Segmenter. See the [official model card](https://storage.googleapis.com/mediapipe-assets/Model%20Card%20MediaPipe%20Selfie%20Segmentation.pdf) and [Image Segmenter documentation](https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter).
 
 ## Development
 
