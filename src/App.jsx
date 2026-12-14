@@ -19,10 +19,16 @@ export default function App() {
   const [background, setBackground] = useState('white');
   const [error, setError] = useState('');
 
-  useEffect(() => () => {
-    if (photo?.url) URL.revokeObjectURL(photo.url);
-    landmarkerRef.current?.close?.();
+  useEffect(() => {
+    return () => {
+      if (photo?.url) URL.revokeObjectURL(photo.url);
+    };
   }, [photo?.url]);
+
+  useEffect(() => () => {
+    landmarkerRef.current?.close?.();
+    landmarkerRef.current = null;
+  }, []);
 
   const getLandmarker = useCallback(async () => {
     if (landmarkerRef.current) return landmarkerRef.current;
