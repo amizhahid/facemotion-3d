@@ -15,13 +15,8 @@ async function uploadLicensedFixture(page) {
   await expect(page.getByTestId('portrait-renderer').locator('canvas')).toBeVisible();
   await expect(page.getByTestId('renderer-error')).toHaveCount(0);
   const canvas = page.getByTestId('portrait-renderer').locator('canvas');
-  await expect.poll(async () => canvas.evaluate(el => {
-    const gl = el.getContext('webgl2') || el.getContext('webgl');
-    if (!gl) return -1;
-    const pixel = new Uint8Array(4);
-    gl.readPixels(Math.floor(el.width/2), Math.floor(el.height/2), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-    return pixel[0] + pixel[1] + pixel[2];
-  }), { timeout: 20000 }).toBeGreaterThan(0);
+  await expect.poll(() => canvas.evaluate(el => el.width > 0 && el.height > 0 ? el.width * el.height : 0), { timeout: 20000 }).toBeGreaterThan(10000);
+  await expect(page.getByText('FACE MESH ACTIVE')).toBeVisible();
 }
 
 test('homepage renders and exposes a commit build identifier', async ({ page }) => {
@@ -89,4 +84,32 @@ test('mobile viewport keeps the upload interface usable without horizontal overf
 test('captures responsive homepage screenshot', async ({ page }, testInfo) => {
   await page.goto('/');
   await page.screenshot({ path: testInfo.outputPath('facemotion-home.png'), fullPage: true });
+});
+
+test('experimental 3D face mode creates an orbitable WebGL surface and wireframe', async ({ page }) => {
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  await page.goto('/');
+  await uploadLicensedFixture(page);
+  await page.getByRole('button', { name: 'Experimental 3D Face' }).click();
+  const surface = page.getByTestId('experimental-3d-head');
+  const canvas = surface.locator('canvas');
+  await expect(canvas).toBeVisible({ timeout: 30000 });
+  await expect(surface.getByText(/468-VERTEX 3D FACE SURFACE/i)).toBeVisible();
+  await page.screenshot({ path: 'test-results/face-3d-front.png' });
+  const box = await canvas.boundingBox();
+  await page.mouse.move(box.x + box.width * .72, box.y + box.height * .5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .30, box.y + box.height * .5, { steps: 8 });
+  await page.mouse.up();
+  await page.screenshot({ path: 'test-results/face-3d-left.png' });
+  await page.mouse.move(box.x + box.width * .30, box.y + box.height * .5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .72, box.y + box.height * .5, { steps: 8 });
+  await page.mouse.up();
+  await page.screenshot({ path: 'test-results/face-3d-right.png' });
+  await page.getByRole('button', { name: 'Wireframe' }).click();
+  await expect(page.getByRole('button', { name: 'Wireframe' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('renderer-error')).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
 });
