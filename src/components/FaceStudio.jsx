@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision';
 
 const SEGMENTER_WASM='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
@@ -161,10 +162,18 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
     const bg=background==='white'?'#ffffff':'#b9d9f5';
     scene.background=new THREE.Color(bg);
     const camera=new THREE.OrthographicCamera(-1,1,1,-1,.01,50);
-    const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
-    renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
-    renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NoToneMapping;
-    host.appendChild(renderer.domElement);
+    let renderer;
+    try {
+      renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
+      renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
+      renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NoToneMapping;
+      host.appendChild(renderer.domElement);
+    } catch(error) {
+      console.error('WebGL initialization failed',error);
+      setLoading(false);
+      setRenderError('This browser could not initialize WebGL. Try enabling hardware acceleration or using a supported browser.');
+      return ()=>{disposed=true;};
+    }
     const image=new Image();
     const resources=[];
     image.onload=async()=>{
