@@ -7,7 +7,6 @@ const SEGMENTER_WASM='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.
 const SEGMENTER_MODEL='https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/1/selfie_segmenter.tflite';
 const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
 const EYES=[{upper:[159,158,157,160],lower:[145,153,154,144],corners:[33,133]},{upper:[386,387,385,388],lower:[374,380,381,373],corners:[362,263]}];
-function rendererMaxTextureSize(){try{const c=document.createElement('canvas');const gl=c.getContext('webgl2')||c.getContext('webgl');return gl?.getParameter(gl.MAX_TEXTURE_SIZE)||4096;}catch{return 4096;}}
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
 const inside=(x,y,poly)=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>y)!==(b.y>y))&&(x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x))c=!c;}return c;};
@@ -58,8 +57,7 @@ async function segmentPortrait(image,cacheKey){
   return task;
 }
 
-function createPhotoTexture(image,mask,background) {
-  const maxTexture=rendererMaxTextureSize();
+function createPhotoTexture(image,mask,background,maxTexture=4096) {
   const scale=Math.min(1,maxTexture/image.naturalWidth,maxTexture/image.naturalHeight);
   const canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
@@ -192,8 +190,8 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
       if(background!=='original') mask=await segmentPortrait(image,photo.url);
       if(disposed)return;
       let texture;
-      try{texture=createPhotoTexture(image,mask,background);}
-      catch(maskError){console.warn('Segmentation rejected; rendering original photograph.',maskError);texture=createPhotoTexture(image,null,'original');}
+      try{texture=createPhotoTexture(image,mask,background,renderer.capabilities.maxTextureSize);}
+      catch(maskError){console.warn('Segmentation rejected; rendering original photograph.',maskError);texture=createPhotoTexture(image,null,'original',renderer.capabilities.maxTextureSize);}
       resources.push(texture);
       // One continuous grid covers every pixel. The facial region is displaced
       // in depth but remains textured by the same photograph: no oval cutout,
