@@ -200,12 +200,10 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
       };
       observer=new ResizeObserver(resize);observer.observe(host);resize();
       controls=new OrbitControls(camera,renderer.domElement);
-      controls.enableRotate=true;controls.enablePan=false;controls.enableZoom=true;
-      controls.minAzimuthAngle=-Math.PI/3;controls.maxAzimuthAngle=Math.PI/3;
-      controls.minPolarAngle=Math.PI/2-.35;controls.maxPolarAngle=Math.PI/2+.35;
+      controls.enableRotate=false;controls.enablePan=false;controls.enableZoom=true;
       controls.enableDamping=true;controls.dampingFactor=.08;
       controls.minZoom=.7;controls.maxZoom=3.5;
-      controls.touches.ONE=THREE.TOUCH.ROTATE;controls.touches.TWO=THREE.TOUCH.DOLLY_PAN;
+      controls.touches.ONE=THREE.TOUCH.PAN;controls.touches.TWO=THREE.TOUCH.DOLLY_PAN;
       const pos=grid.geometry.attributes.position;
       const clock=new THREE.Clock();
       setLoading(false);
