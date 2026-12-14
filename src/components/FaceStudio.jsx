@@ -65,10 +65,16 @@ function createPhotoTexture(image,mask,background) {
   return texture;
 }
 
-function buildPortraitGrid(width,height,landmarks,cols=120,rows=120) {
+function buildPortraitGrid(width,height,landmarks,cols=80,rows=80) {
   const positions=[],uvs=[],indices=[],depths=[],faceWeights=[],eyeWeights=[],eyeCenters=[],mouthWeights=[];
+  const points=landmarks.slice(0,468);
   const oval=OVAL.map(i=>landmarks[i]);
-  const zs=landmarks.slice(0,468).map(p=>p.z??0).sort((a,b)=>a-b);
+  const eyeData=EYES.map(e=>{
+    const upper=e.upper.map(i=>landmarks[i]),lower=e.lower.map(i=>landmarks[i]);
+    const all=upper.concat(lower);
+    return {points:all,center:{x:all.reduce((s,p)=>s+p.x,0)/all.length,y:all.reduce((s,p)=>s+p.y,0)/all.length}};
+  });
+  const zs=points.map(p=>p.z??0).sort((a,b)=>a-b);
   const zMin=zs[Math.floor(zs.length*.05)],zMax=zs[Math.floor(zs.length*.95)];
   const zSpan=Math.max(1e-5,zMax-zMin);
   for(let y=0;y<=rows;y++) for(let x=0;x<=cols;x++){
@@ -77,9 +83,14 @@ function buildPortraitGrid(width,height,landmarks,cols=120,rows=120) {
     let z=0,weight=0;
     if(inside(u,v,oval)){
       // Inverse-distance interpolation from nearby MediaPipe landmarks.
-      const nearest=landmarks.slice(0,468).map((p,i)=>({i,d:(p.x-u)**2+(p.y-v)**2})).sort((a,b)=>a.d-b.d).slice(0,6);
+      const nearest=[];
+      for(let i=0;i<points.length;i++){
+        const p=points[i],d=(p.x-u)**2+(p.y-v)**2;
+        if(nearest.length<6){nearest.push({p,d});nearest.sort((a,b)=>b.d-a.d);}
+        else if(d<nearest[0].d){nearest[0]={p,d};nearest.sort((a,b)=>b.d-a.d);}
+      }
       let sum=0,total=0;
-      for(const n of nearest){const w=1/Math.max(1e-5,n.d);sum+=clamp(((landmarks[n.i].z??0)-zMin)/zSpan)*w;total+=w;}
+      for(const n of nearest){const w=1/Math.max(1e-5,n.d);sum+=clamp(((n.p.z??0)-zMin)/zSpan)*w;total+=w;}
       const edge= Math.min(...oval.map(p=>Math.hypot((p.x-u)*1.1,p.y-v)));
       weight=smooth(0,.055,edge);
       z=(sum/total)*Math.min(width,height)*.075*weight;
@@ -87,12 +98,10 @@ function buildPortraitGrid(width,height,landmarks,cols=120,rows=120) {
     positions.push(nx*width,(.5-v)*height,z);
     uvs.push(u,1-v);depths.push(z);faceWeights.push(weight);
     let eye=0,eyeCenter=.5;
-    for(const e of EYES){
-      const upper=e.upper.map(i=>landmarks[i]),lower=e.lower.map(i=>landmarks[i]);
-      const center={x:(upper.concat(lower).reduce((s,p)=>s+p.x,0))/(upper.length+lower.length),y:(upper.concat(lower).reduce((s,p)=>s+p.y,0))/(upper.length+lower.length)};
-      const d=Math.hypot((center.x-u)*1.15,center.y-v);
+    for(const e of eyeData){
+      const d=Math.hypot((e.center.x-u)*1.15,e.center.y-v);
       const influence=Math.exp(-Math.pow(d/.052,2));
-      if(influence>eye){eye=influence;eyeCenter=center.y;}
+      if(influence>eye){eye=influence;eyeCenter=e.center.y;}
     }
     eyeWeights.push(eye*weight);
     eyeCenters.push((.5-eyeCenter)*height);
