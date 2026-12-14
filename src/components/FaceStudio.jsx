@@ -3,16 +3,17 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import Delaunator from 'delaunator';
 
-function makeGeometry(landmarks) {
+const OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+
+function makeGeometry(landmarks, width, height) {
   const points = landmarks.map(p => [p.x, p.y]);
   const triangles = Delaunator.from(points).triangles;
   const positions = [], uvs = [];
   for (const p of landmarks) {
-    const x = (p.x - 0.5) * 2.05;
-    const y = (0.5 - p.y) * 2.05;
-    const centerDepth = Math.max(0, 1 - (x*x/1.15 + y*y/1.55));
-    const z = -p.z * 1.5 + centerDepth * 0.16;
-    positions.push(x, y, z);
+    const x = (p.x - 0.5) * width;
+    const y = (0.5 - p.y) * height;
+    const depth = Math.max(0, 1 - ((p.x - 0.5) ** 2 / 0.12 + (p.y - 0.5) ** 2 / 0.2));
+    positions.push(x, y, -p.z * width * 1.4 + depth * 0.055);
     uvs.push(p.x, 1 - p.y);
   }
   const geometry = new THREE.BufferGeometry();
@@ -23,10 +24,10 @@ function makeGeometry(landmarks) {
   return geometry;
 }
 
-export default function FaceStudio({ photo, landmarks, smile, blink }) {
+export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, autoAnimate = false }) {
   const mountRef = useRef(null);
-  const stateRef = useRef({ smile, blink });
-  useEffect(() => { stateRef.current = { smile, blink }; }, [smile, blink]);
+  const stateRef = useRef({ smile, blink, turn, autoAnimate });
+  useEffect(() => { stateRef.current = { smile, blink, turn, autoAnimate }; }, [smile, blink, turn, autoAnimate]);
 
   useEffect(() => {
     const host = mountRef.current;
@@ -35,66 +36,111 @@ export default function FaceStudio({ photo, landmarks, smile, blink }) {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#111520');
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
-    camera.position.set(0, 0, 5.4);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+    camera.position.set(0, 0, 5.2);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     host.appendChild(renderer.domElement);
 
-    const ambient = new THREE.HemisphereLight(0xffffff, 0x34364b, 2.1); scene.add(ambient);
-    const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(-2, 3, 5); scene.add(key);
-    const fill = new THREE.PointLight(0x6d83ff, 1.5, 10); fill.position.set(2, -1, 3); scene.add(fill);
+    const ambient = new THREE.HemisphereLight(0xffffff, 0x34364b, 1.8); scene.add(ambient);
+    const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(-2, 3, 5); scene.add(key);
+    const fill = new THREE.PointLight(0x6d83ff, 0.7, 10); fill.position.set(2, -1, 3); scene.add(fill);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true; controls.dampingFactor = 0.06;
-    controls.enablePan = false; controls.minDistance = 3.2; controls.maxDistance = 7;
-    controls.minPolarAngle = Math.PI * 0.28; controls.maxPolarAngle = Math.PI * 0.72;
+    controls.enablePan = false; controls.minDistance = 2.2; controls.maxDistance = 8;
     controls.target.set(0, 0, 0);
 
-    const geometry = makeGeometry(landmarks);
-    const texture = new THREE.TextureLoader().load(photo.url, () => { if (!disposed) texture.needsUpdate = true; });
-    texture.colorSpace = THREE.SRGBColorSpace;
-    const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88, metalness: 0, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.y = -0.02;
-    scene.add(mesh);
+    const image = new Image();
+    image.onload = () => {
+      if (disposed) return;
+      const aspect = image.naturalWidth / image.naturalHeight;
+      const height = 2.8;
+      const width = height * aspect;
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      // Keep the full portrait visible, but cut a clean opening for the animated face layer.
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.beginPath();
+      OVAL.forEach((index, i) => {
+        const p = landmarks[index];
+        if (!p) return;
+        const x = p.x * canvas.width, y = p.y * canvas.height;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+      const photoTexture = new THREE.CanvasTexture(canvas);
+      photoTexture.colorSpace = THREE.SRGBColorSpace;
+      const plane = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, height),
+        new THREE.MeshBasicMaterial({ map: photoTexture, transparent: true, side: THREE.DoubleSide })
+      );
+      plane.position.z = 0;
+      scene.add(plane);
 
-    const base = geometry.attributes.position.array.slice();
-    const positions = geometry.attributes.position;
-    const coords = landmarks;
-    const smileWeights = coords.map(p => {
-      const mouth = Math.exp(-Math.pow((p.y - 0.68) / 0.105, 2));
-      const corners = Math.min(1, Math.abs(p.x - 0.5) / 0.22);
-      return mouth * (0.25 + corners * 0.75);
-    });
-    const eyeWeights = coords.map(p => Math.max(Math.exp(-Math.pow((p.y - 0.405) / 0.045, 2)) * Math.exp(-Math.pow((p.x - 0.5) / 0.22, 4)), 0));
+      const faceTexture = new THREE.TextureLoader().load(photo.url);
+      faceTexture.colorSpace = THREE.SRGBColorSpace;
+      const geometry = makeGeometry(landmarks, width, height);
+      const material = new THREE.MeshStandardMaterial({ map: faceTexture, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+      const faceGroup = new THREE.Group();
+      const center = new THREE.Vector3();
+      const xs = landmarks.map(p => p.x), ys = landmarks.map(p => p.y);
+      center.set(((Math.min(...xs) + Math.max(...xs)) / 2 - 0.5) * width,
+        (0.5 - (Math.min(...ys) + Math.max(...ys)) / 2) * height, 0.035);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.x = -center.x; mesh.position.y = -center.y;
+      faceGroup.position.copy(center);
+      faceGroup.add(mesh); scene.add(faceGroup);
 
-    const resize = () => {
-      const w = host.clientWidth || 640, h = host.clientHeight || 500;
-      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+      const base = geometry.attributes.position.array.slice();
+      const positions = geometry.attributes.position;
+      const smileWeights = landmarks.map(p => Math.exp(-Math.pow((p.y - 0.68) / 0.105, 2)) * (0.25 + Math.min(1, Math.abs(p.x - 0.5) / 0.22) * 0.75));
+      const eyeWeights = landmarks.map(p => Math.exp(-Math.pow((p.y - 0.405) / 0.045, 2)) * Math.exp(-Math.pow((p.x - 0.5) / 0.22, 4)));
+
+      const resize = () => {
+        const w = host.clientWidth || 640, h = host.clientHeight || 500;
+        renderer.setSize(w, h, false); camera.aspect = w / h;
+        const vFov = THREE.MathUtils.degToRad(camera.fov);
+        const fitHeight = height / (2 * Math.tan(vFov / 2));
+        const fitWidth = width / (2 * Math.tan(vFov / 2) * camera.aspect);
+        camera.position.z = Math.max(fitHeight, fitWidth) * 1.12;
+        camera.updateProjectionMatrix();
+      };
+      const observer = new ResizeObserver(resize); observer.observe(host); resize();
+      const clock = new THREE.Clock();
+      let frame;
+      const animate = () => {
+        frame = requestAnimationFrame(animate);
+        const t = clock.getElapsedTime();
+        const s = Math.max(0, Math.min(100, stateRef.current.smile + (stateRef.current.autoAnimate ? (Math.sin(t * 1.15) > 0.45 ? 72 : 0) : 0))) / 100;
+        const b = Math.max(0, Math.min(100, stateRef.current.blink + (stateRef.current.autoAnimate && Math.sin(t * 2.1) > 0.96 ? 100 : 0))) / 100;
+        faceGroup.rotation.y = stateRef.current.turn * 0.42 + (stateRef.current.autoAnimate ? Math.sin(t * 0.72) * 0.28 : 0);
+        for (let i = 0; i < landmarks.length; i++) {
+          const x = base[i*3], y = base[i*3+1], w = smileWeights[i];
+          positions.array[i*3] = x + Math.sign(landmarks[i].x - 0.5) * w * s * 0.035;
+          positions.array[i*3+1] = y + w * s * (Math.abs(landmarks[i].x - 0.5) > 0.12 ? 0.045 : -0.008);
+          positions.array[i*3+1] -= eyeWeights[i] * b * 0.035;
+        }
+        positions.needsUpdate = true; geometry.computeVertexNormals();
+        controls.update(); renderer.render(scene, camera);
+      };
+      animate();
+      host._cleanupScene = () => {
+        cancelAnimationFrame(frame); observer.disconnect(); geometry.dispose(); material.dispose();
+        faceTexture.dispose(); plane.geometry.dispose(); plane.material.dispose(); photoTexture.dispose();
+      };
     };
-    const observer = new ResizeObserver(resize); observer.observe(host); resize();
-    let frame;
-    const animate = () => {
-      frame = requestAnimationFrame(animate);
-      const s = stateRef.current.smile / 100;
-      const b = stateRef.current.blink / 100;
-      for (let i = 0; i < coords.length; i++) {
-        const x = base[i*3], y = base[i*3+1];
-        const w = smileWeights[i];
-        positions.array[i*3] = x + Math.sign(coords[i].x - 0.5) * w * s * 0.035;
-        positions.array[i*3+1] = base[i*3+1] + w * s * (Math.abs(coords[i].x - 0.5) > 0.12 ? 0.045 : -0.008);
-        positions.array[i*3+1] -= eyeWeights[i] * b * (y > 0 ? 0.035 : -0.035);
-      }
-      positions.needsUpdate = true; geometry.computeVertexNormals();
-      controls.update(); renderer.render(scene, camera);
-    };
-    animate();
+    image.src = photo.url;
+    const onResize = () => {};
     return () => {
-      disposed = true; cancelAnimationFrame(frame); observer.disconnect(); controls.dispose();
-      geometry.dispose(); material.dispose(); texture.dispose(); renderer.dispose();
+      disposed = true; controls.dispose(); renderer.dispose();
+      host._cleanupScene?.();
       if (renderer.domElement.parentNode === host) host.removeChild(renderer.domElement);
     };
   }, [photo.url, landmarks]);
 
-  return <div className="three-mount" ref={mountRef} aria-label="Interactive 3D facial mesh. Drag to rotate and scroll to zoom."/>;
+  return <div className="three-mount" ref={mountRef} aria-label="Full uploaded portrait with an animated 3D face. Drag to rotate and zoom."/>;
 }
