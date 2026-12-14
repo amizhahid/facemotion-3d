@@ -78,6 +78,8 @@ export default function App() {
 
   const reset = () => { setSmile(0); setBlink(0); setTurn(0); setAutoAnimate(false); setCameraReset(v=>v+1); };
 
+  const switchMode = mode => { setAutoAnimate(false); setRenderMode(mode); };
+  const requestTurn = value => { setAutoAnimate(false); setTurn(value); if (renderMode !== 'portrait') setCameraReset(v => v + 1); };
   const buildId = __BUILD_ID__;
   const portraitControlsEnabled = Boolean(face) && renderMode !== 'head';
 
@@ -97,9 +99,9 @@ export default function App() {
       <div className="viewer-card">
         <div className="viewer-topline"><div><span className="live-dot"/> 3D FACE STUDIO</div><span className="viewer-hint">{renderMode==='head'?'DRAG TO INSPECT · EXPERIMENTAL MESH':renderMode==='avatar'?'DRAG TO ROTATE HEAD · BODY FIXED':'2.5D DEPTH · LOCAL PHOTO WARP'}</span></div>
         {face&&<div className="render-mode-switch" role="group" aria-label="Rendering mode">
-          <button type="button" className={renderMode==='portrait'?'active':''} onClick={()=>setRenderMode('portrait')} aria-pressed={renderMode==='portrait'}>2.5D Portrait</button>
-          <button type="button" className={renderMode==='avatar'?'active':''} onClick={()=>setRenderMode('avatar')} aria-pressed={renderMode==='avatar'}>Stylized 3D Avatar</button>
-          <button type="button" className={renderMode==='head'?'active':''} onClick={()=>setRenderMode('head')} aria-pressed={renderMode==='head'}>Experimental Mesh Inspection</button>
+          <button type="button" className={renderMode==='portrait'?'active':''} onClick={()=>switchMode('portrait')} aria-pressed={renderMode==='portrait'}>2.5D Portrait</button>
+          <button type="button" className={renderMode==='avatar'?'active':''} onClick={()=>switchMode('avatar')} aria-pressed={renderMode==='avatar'}>Stylized 3D Avatar</button>
+          <button type="button" className={renderMode==='head'?'active':''} onClick={()=>switchMode('head')} aria-pressed={renderMode==='head'}>Experimental Mesh Inspection</button>
           {renderMode==='head'&&<button type="button" className={wireframe?'active':''} onClick={()=>setWireframe(v=>!v)} aria-pressed={wireframe}>Wireframe</button>}
         </div>}
         <div className="viewer-stage">
@@ -109,6 +111,7 @@ export default function App() {
             <button className="primary-button" onClick={() => inputRef.current?.click()} disabled={busy}><span>＋</span> Upload a photo</button>
             <small>JPG, PNG or WebP · Up to 12 MB</small>
           </div>}
+          {face && photo && <div className="model-tag synthetic-preview-label">SYNTHETIC PREVIEW</div>}
           {busy && <div className="processing"><div className="spinner"/><span>{status}</span></div>}
 
         </div>
@@ -124,10 +127,10 @@ export default function App() {
         <div className="panel-divider"/>
         <div className="quick-title">FACE MOVEMENT</div>
         <div className="movement-grid">
-          <button onClick={() => {setAutoAnimate(false);setTurn(-1)}} disabled={!portraitControlsEnabled}>← Turn left</button>
-          <button onClick={() => {setAutoAnimate(false);setTurn(1)}} disabled={!portraitControlsEnabled}>Turn right →</button>
-          <button onClick={() => {setAutoAnimate(false);setTurn(0)}} disabled={!face || renderMode==='head'}>↔ Center</button>
-          <button className={autoAnimate ? 'auto-active' : ''} onClick={() => {setTurn(0);setAutoAnimate(v => !v)}} disabled={!portraitControlsEnabled}>{autoAnimate ? 'Ⅱ Stop auto' : '▶ Auto motion'}</button>
+          <button onClick={() => requestTurn(-1)} disabled={!portraitControlsEnabled}>← Turn left</button>
+          <button onClick={() => requestTurn(1)} disabled={!portraitControlsEnabled}>Turn right →</button>
+          <button onClick={() => requestTurn(0)} disabled={!face}>{renderMode==='head'?'↔ Center view':'↔ Center'}</button>
+          <button className={autoAnimate ? 'auto-active' : ''} onClick={() => {setTurn(0);if(renderMode==='avatar') setCameraReset(v=>v+1);setAutoAnimate(v => !v)}} disabled={!portraitControlsEnabled}>{autoAnimate ? 'Ⅱ Stop auto' : '▶ Auto motion'}</button>
         </div>
         <div className="panel-divider"/>
         <div className="quick-title">QUICK EXPRESSIONS</div>
