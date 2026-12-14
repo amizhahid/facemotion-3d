@@ -171,8 +171,10 @@ export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAni
         eye.lid.scale.y = 0.02 + lidClose * 0.205;
         eye.lid.position.y = 0.075 - lidClose * 0.055;
       }
-      mouth.scale.y = 0.45 + currentSmile * 1.35;
-      mouth.position.y = -0.22 - currentSmile * 0.015;
+      // Exaggerated cartoon smile: widen the mouth and lift its corners.
+      mouth.scale.x = 0.86 + currentSmile * 0.32;
+      mouth.scale.y = 0.35 + currentSmile * 1.65;
+      mouth.position.y = -0.22 + currentSmile * 0.035;
       if (cheekL) { cheekL.scale.y = 0.62 + currentSmile * 0.12; cheekL.position.y = -0.08 + currentSmile * 0.025; }
       if (cheekR) { cheekR.scale.y = 0.62 + currentSmile * 0.12; cheekR.position.y = -0.08 + currentSmile * 0.025; }
       renderer.render(scene, camera);
