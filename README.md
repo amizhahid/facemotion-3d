@@ -61,3 +61,23 @@ npm run preview
 ## License
 
 MIT. See [LICENSE](./LICENSE).
+
+## Reconstruction-engine feasibility review
+
+The following is an engineering assessment of public implementations, not a claim that these models have been benchmarked on this project’s Android test device.
+
+| Technology | What it actually provides | Browser / licensing assessment | Decision |
+|---|---|---|---|
+| MediaPipe canonical face geometry | A canonical 468-point face topology, metric-space landmarks and a rigid canonical-to-runtime pose transform. It is not an identity reconstruction network. | Existing browser package is usable. The canonical mesh is a rig/geometry reference, not a full head or hair model. | Keep for tracking and fitting references; do not call it personalized 3D reconstruction. |
+| LivePortrait | Image-driven portrait animation using a source portrait and driving motion. It is image animation, not a 3D head reconstruction. | Official implementation is PyTorch and expects multiple learned checkpoints plus InsightFace detection assets. The reported core neural modules total about 500 MB (3.3 + 108 + 212 + 174 + 2.3 MB), before detector assets and runtime. Its code is MIT, but its README warns that InsightFace model weights are non-commercial research only. No official Android-browser ONNX/WebGPU deployment is supplied. | Do not integrate into this browser-only build without a verified browser export, model licensing clearance and device benchmarks. |
+| FLAME | A parametric head model with identity shape, expression and pose parameters. It is geometry, not a single-image fitting network. | FLAME 2023 Open is CC-BY-4.0; older FLAME releases remain under a non-commercial research license. The model requires a separate fitting/parameter-estimation method. | Best candidate for a future genuine 3D face rig, using only the Open model and a separately licensed browser-compatible fitter. |
+| DECA | Single-image detailed 3D face reconstruction and animation, built around FLAME. | Official code and model are restricted to non-commercial scientific research. PyTorch reference implementation; no supported Android-browser package is provided. | Excluded from this public product. |
+| EMOCA | Single-image 3D face reconstruction emphasizing expression and emotion. | Official code and model are restricted to non-commercial scientific research. PyTorch reference implementation; no supported Android-browser package is provided. | Excluded from this public product. |
+| 3DDFA-V2 | Dense 3D face alignment / 3D morphable-model parameter regression; repository includes ONNX Runtime support. | Repository is MIT-licensed, but its official implementation is Python/PyTorch with native rendering components. ONNX support does not itself establish that its model exports run correctly in ONNX Runtime Web or Android Chrome. | Most practical candidate for a later browser port, pending weight/operator audit, export, and Android measurements. |
+| ONNX Runtime Web | A browser inference runtime, not a reconstruction model. | WASM is supported on Android Chrome; WebGPU is supported on compatible Chromium Android versions (documented minimum Chrome 121 for Android). GPU execution supports a subset of operators, so each exported model must be tested. | Use only after a candidate model is exported and operator compatibility is verified. |
+
+### Consequence for the current release
+
+There is no verified, suitably licensed, ready-to-run neural portrait reconstruction model in this repository. Adding ONNX Runtime Web alone would not create one. The current FaceStudio remains a lightweight 2.5D fallback. It is not presented as a genuine 3D head.
+
+No model weights have been downloaded, added to the public repository, or executed on Android in this phase. Model sizes, peak RAM, inference latency and frame rate for the candidate models remain **unmeasured** on the target device.
