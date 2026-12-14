@@ -158,7 +158,7 @@ function createHeadVolume(group, faceWidth, faceHeight, skinColor) {
   group.add(shoulders);
 }
 
-export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, autoAnimate = false, background = 'blue' }) {
+export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, autoAnimate = false, background = 'white' }) {
   const mountRef = useRef(null);
   const stateRef = useRef({ smile, blink, turn, autoAnimate });
   useEffect(() => { stateRef.current = { smile, blink, turn, autoAnimate }; }, [smile, blink, turn, autoAnimate]);
@@ -169,7 +169,7 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
     let disposed = false, frame = 0, observer;
     const resources = [];
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(background === 'white' ? '#f5f7fb' : '#b9d9f5');
+    scene.background = new THREE.Color(background === 'white' ? '#ffffff' : '#b9d9f5');
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
