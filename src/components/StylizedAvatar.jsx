@@ -121,6 +121,8 @@ export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAni
     let currentSmile = 0;
     let currentBlink = 0;
     let lastReset = resetToken;
+    let lastTurn = turn;
+    let wasAuto = autoAnimate;
     const onDown = event => {
       if (event.pointerType === 'mouse' && event.button !== 0) return;
       drag = { id: event.pointerId, x: event.clientX, yaw: targetYaw };
@@ -148,9 +150,16 @@ export default function StylizedAvatar({ smile = 0, blink = 0, turn = 0, autoAni
         lastReset = state.resetToken;
         targetYaw = 0;
       }
-      const scripted = clamp(state.turn, -1, 1) * 0.48;
-      const auto = state.autoAnimate ? Math.sin(t * 0.72) * 0.22 : 0;
-      if (!drag) targetYaw = ease(targetYaw, state.autoAnimate ? auto : scripted, 0.055);
+      if (state.turn !== lastTurn) {
+        lastTurn = state.turn;
+        targetYaw = clamp(state.turn, -1, 1) * 0.48;
+      }
+      if (state.autoAnimate) {
+        targetYaw = Math.sin(t * 0.72) * 0.22;
+      } else if (wasAuto) {
+        targetYaw = 0;
+      }
+      wasAuto = state.autoAnimate;
       yaw = ease(yaw, targetYaw, 0.13);
       pivot.rotation.y = yaw;
       pivot.rotation.z = Math.sin(yaw) * -0.035;
