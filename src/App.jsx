@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FilesetResolver, FaceLandmarker } from '@mediapipe/tasks-vision';
 import FaceStudio from './components/FaceStudio.jsx';
+import FaceHead3D from './components/FaceHead3D.jsx';
 
 const WASM_ROOT = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
@@ -18,6 +19,8 @@ export default function App() {
   const [autoAnimate, setAutoAnimate] = useState(false);
   const [background, setBackground] = useState('white');
   const [error, setError] = useState('');
+  const [renderMode,setRenderMode]=useState('portrait');
+  const [wireframe,setWireframe]=useState(false);
 
   useEffect(() => {
     return () => {
@@ -89,23 +92,28 @@ export default function App() {
 
     <section className="workspace">
       <div className="viewer-card">
-        <div className="viewer-topline"><div><span className="live-dot"/> 3D FACE STUDIO</div><span className="viewer-hint">PINCH TO ZOOM · SUBTLE 3D MOTION</span></div>
+        <div className="viewer-topline"><div><span className="live-dot"/> 3D FACE STUDIO</div><span className="viewer-hint">{renderMode==='head'?'DRAG TO ORBIT · PINCH TO ZOOM':'PINCH TO ZOOM · SUBTLE 3D MOTION'}</span></div>
+        {face&&<div className="render-mode-switch" role="group" aria-label="Rendering mode">
+          <button type="button" className={renderMode==='portrait'?'active':''} onClick={()=>setRenderMode('portrait')} aria-pressed={renderMode==='portrait'}>2.5D Portrait</button>
+          <button type="button" className={renderMode==='head'?'active':''} onClick={()=>setRenderMode('head')} aria-pressed={renderMode==='head'}>Experimental 3D Face</button>
+          {renderMode==='head'&&<button type="button" className={wireframe?'active':''} onClick={()=>setWireframe(v=>!v)} aria-pressed={wireframe}>Wireframe</button>}
+        </div>}
         <div className="viewer-stage">
-          {face && photo ? <FaceStudio photo={photo} landmarks={face.landmarks} smile={smile} blink={blink} turn={turn} autoAnimate={autoAnimate} background={background}/> : <div className="empty-state">
+          {face && photo ? (renderMode==='head' ? <FaceHead3D photo={photo} landmarks={face.landmarks} wireframe={wireframe}/> : <FaceStudio photo={photo} landmarks={face.landmarks} smile={smile} blink={blink} turn={turn} autoAnimate={autoAnimate} background={background}/>) : <div className="empty-state">
             <div className="face-orbit"><div className="orbit-ring ring-one"/><div className="orbit-ring ring-two"/><div className="face-placeholder"><div className="placeholder-eyes"><i/><i/></div><div className="placeholder-nose"/><div className="placeholder-mouth"/></div><span className="spark spark-a">✦</span><span className="spark spark-b">✧</span></div>
             <h2>Your 3D face starts here</h2><p>Upload a clear, front-facing photo to create your model.</p>
             <button className="primary-button" onClick={() => inputRef.current?.click()} disabled={busy}><span>＋</span> Upload a photo</button>
             <small>JPG, PNG or WebP · Up to 12 MB</small>
           </div>}
           {busy && <div className="processing"><div className="spinner"/><span>{status}</span></div>}
-          {face && <div className="model-tag"><span className="status-dot"/> FACE MESH ACTIVE</div>}
+          {face && <div className="model-tag"><span className="status-dot"/> {renderMode==='head'?'3D LANDMARK SURFACE':'FACE MESH ACTIVE'}</div>}
         </div>
         <div className="viewer-footer"><span>{photo ? photo.name : 'NO MODEL LOADED'}</span><div><button className="icon-button" title="Reset expressions" onClick={reset} disabled={!face}>↺ <span>Reset</span></button><button className="icon-button" title="Upload another photo" onClick={() => inputRef.current?.click()}>＋ <span>Change photo</span></button></div></div>
       </div>
 
       <aside className="control-panel">
         <div className="panel-heading"><div><span className="section-kicker">CUSTOMIZE</span><h2>Expressions</h2></div><span className="panel-icon">✳</span></div>
-        <p className="panel-description">Move the controls to animate your 3D face.</p>
+        <p className="panel-description">{renderMode==='head'?'Experimental landmark surface: drag to rotate and pinch to zoom. Facial rig controls are available in 2.5D mode.':'Move the controls to animate your portrait.'}</p>
         <div className="background-picker"><span>BACKGROUND</span><div><button type="button" className={background === 'white' ? 'selected' : ''} onClick={() => setBackground('white')} aria-pressed={background === 'white'}><i className="swatch swatch-white"/> White</button><button type="button" className={background === 'blue' ? 'selected' : ''} onClick={() => setBackground('blue')} aria-pressed={background === 'blue'}><i className="swatch swatch-blue"/> Blue</button></div></div>
         <div className="control-group"><div className="control-label"><span className="control-symbol">⌣</span><div><b>Smile</b><small>Lift the corners of the mouth</small></div><output>{Math.round(smile)}%</output></div><input aria-label="Smile amount" type="range" min="0" max="100" value={smile} onChange={e => setSmile(Number(e.target.value))} style={{'--range': smile + '%'}} disabled={!face}/><div className="range-ends"><span>Neutral</span><span>Big smile</span></div></div>
         <div className="control-group"><div className="control-label"><span className="control-symbol eye-symbol">◉</span><div><b>Blink</b><small>Close both eyes</small></div><output>{Math.round(blink)}%</output></div><input aria-label="Blink amount" type="range" min="0" max="100" value={blink} onChange={e => setBlink(Number(e.target.value))} style={{'--range': blink + '%'}} disabled={!face}/><div className="range-ends"><span>Open</span><span>Closed</span></div></div>
