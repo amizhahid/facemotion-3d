@@ -3,26 +3,32 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { FACEMESH_TESSELATION } from '../face-mesh-triangulation.js';
 
-const UPPER_EYES = [159, 158, 157, 160, 387, 386, 385, 388];
-const LOWER_EYES = [145, 153, 154, 144, 374, 380, 381, 373];
-const LEFT_EYE = [33, 133, 159, 145, 160, 144, 158, 153, 154, 155];
-const RIGHT_EYE = [362, 263, 386, 374, 387, 373, 385, 380, 381, 382];
+const EYES = [
+  { corners: [33, 133], upper: [159, 158, 157, 160], lower: [145, 153, 154, 144] },
+  { corners: [362, 263], upper: [386, 387, 385, 388], lower: [374, 380, 381, 373] }
+];
 const MOUTH_CORNERS = [61, 291];
 const MOUTH_RING = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95, 78];
 
 const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-const distance = (a, b) => Math.hypot((a.x - b.x) * 1.25, a.y - b.y);
+const dist = (a, b) => Math.hypot((a.x - b.x) * 1.25, a.y - b.y);
+
+function gaussianWeights(points, ids, radius) {
+  const anchors = ids.map(i => points[i]).filter(Boolean);
+  return points.slice(0, 468).map(p => {
+    const d = Math.min(...anchors.map(q => dist(p, q)));
+    return Math.exp(-Math.pow(d / radius, 2));
+  });
+}
 
 function makeGeometry(landmarks, width, height) {
   const points = landmarks.slice(0, 468);
   const positions = [], uvs = [], colors = [];
-  const faceCenter = { x: 0.5, y: 0.49 };
   for (const p of points) {
     const x = (p.x - 0.5) * width;
     const y = (0.5 - p.y) * height;
-    const nx = (p.x - faceCenter.x) / 0.245;
-    const ny = (p.y - faceCenter.y) / 0.32;
+    const nx = (p.x - 0.5) / 0.245, ny = (p.y - 0.49) / 0.32;
     const dome = Math.max(0, 1 - nx * nx - ny * ny);
     const z = -p.z * width * 0.48 + dome * 0.055;
     const edge = Math.sqrt(nx * nx + ny * ny);
@@ -38,14 +44,6 @@ function makeGeometry(landmarks, width, height) {
   geometry.setIndex(FACEMESH_TESSELATION);
   geometry.computeVertexNormals();
   return geometry;
-}
-
-function buildWeights(points, ids, radius) {
-  const anchors = ids.map(i => points[i]).filter(Boolean);
-  return points.slice(0, 468).map(p => {
-    const d = Math.min(...anchors.map(q => distance(p, q)));
-    return Math.exp(-Math.pow(d / radius, 2));
-  });
 }
 
 export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, autoAnimate = false }) {
@@ -66,8 +64,9 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     host.appendChild(renderer.domElement);
 
-    const ambient = new THREE.HemisphereLight(0xffffff, 0x34364b, 1.5); scene.add(ambient);
-    const key = new THREE.DirectionalLight(0xffffff, 1.1); key.position.set(-2, 3, 5); scene.add(key);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x34364b, 1.5));
+    const key = new THREE.DirectionalLight(0xffffff, 1.1);
+    key.position.set(-2, 3, 5); scene.add(key);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true; controls.dampingFactor = 0.07;
     controls.enablePan = false; controls.enableRotate = false; controls.enableZoom = true;
@@ -79,23 +78,19 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
       const aspect = image.naturalWidth / image.naturalHeight;
       const height = 2.8, width = height * aspect;
       const portraitTexture = new THREE.TextureLoader().load(photo.url);
-      portraitTexture.colorSpace = THREE.SRGBColorSpace;
-      resources.push(portraitTexture);
+      portraitTexture.colorSpace = THREE.SRGBColorSpace; resources.push(portraitTexture);
       const portraitGeometry = new THREE.PlaneGeometry(width, height);
       const portraitMaterial = new THREE.MeshBasicMaterial({ map: portraitTexture });
       resources.push(portraitGeometry, portraitMaterial);
       scene.add(new THREE.Mesh(portraitGeometry, portraitMaterial));
 
       const faceTexture = new THREE.TextureLoader().load(photo.url);
-      faceTexture.colorSpace = THREE.SRGBColorSpace;
-      resources.push(faceTexture);
+      faceTexture.colorSpace = THREE.SRGBColorSpace; resources.push(faceTexture);
       const points = landmarks.slice(0, 468);
-      const geometry = makeGeometry(landmarks, width, height);
-      resources.push(geometry);
+      const geometry = makeGeometry(landmarks, width, height); resources.push(geometry);
       const material = new THREE.MeshBasicMaterial({
         map: faceTexture, vertexColors: true, vertexAlphas: true,
-        transparent: true, depthWrite: false, side: THREE.DoubleSide,
-        toneMapped: false
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false
       });
       resources.push(material);
       const faceGroup = new THREE.Group();
@@ -108,14 +103,20 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
 
       const base = geometry.attributes.position.array.slice();
       const positions = geometry.attributes.position;
-      const upperEyeWeights = buildWeights(points, UPPER_EYES, 0.045);
-      const lowerEyeWeights = buildWeights(points, LOWER_EYES, 0.045);
-      const leftEyeWeights = buildWeights(points, LEFT_EYE, 0.052);
-      const rightEyeWeights = buildWeights(points, RIGHT_EYE, 0.052);
-      const mouthWeights = buildWeights(points, MOUTH_RING, 0.060);
-      const leftCorner = points[MOUTH_CORNERS[0]], rightCorner = points[MOUTH_CORNERS[1]];
-      const leftCornerWeights = buildWeights(points, [MOUTH_CORNERS[0]], 0.065);
-      const rightCornerWeights = buildWeights(points, [MOUTH_CORNERS[1]], 0.065);
+      const eyeData = EYES.map(eye => {
+        const a = points[eye.corners[0]], b = points[eye.corners[1]];
+        const upper = eye.upper.map(i => points[i]), lower = eye.lower.map(i => points[i]);
+        const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const lidCenterY = (upper.reduce((v, p) => v + p.y, 0) / upper.length +
+          lower.reduce((v, p) => v + p.y, 0) / lower.length) / 2;
+        const radius = Math.max(0.035, dist(a, b) * 0.62);
+        return { center, lidCenterY, weights: gaussianWeights(points, [...eye.corners, ...eye.upper, ...eye.lower], radius) };
+      });
+      const mouthWeights = gaussianWeights(points, MOUTH_RING, 0.072);
+      const cornerWeights = MOUTH_CORNERS.map(id => gaussianWeights(points, [id], 0.070));
+      const mouthLeft = points[MOUTH_CORNERS[0]], mouthRight = points[MOUTH_CORNERS[1]];
+      const faceCenterX = ((minX + maxX) / 2 - 0.5) * width;
+      const faceCenterZ = base.reduce((sum, _, i) => i % 3 === 2 ? sum + base[i] : sum, 0) / points.length;
 
       const resize = () => {
         const w = host.clientWidth || 640, h = host.clientHeight || 500;
@@ -127,7 +128,7 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
       observer = new ResizeObserver(resize); observer.observe(host); resize();
 
       const clock = new THREE.Clock();
-      let nextBlink = 2.4, blinkStart = -10, nextSmile = 6.0, smileStart = -10;
+      let nextBlink = 2.4, blinkStart = -10, nextSmile = 6, smileStart = -10;
       const animate = () => {
         if (disposed) return;
         frame = requestAnimationFrame(animate);
@@ -138,21 +139,40 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
         const smilePulse = Math.exp(-Math.pow((t - smileStart - 0.55) / 0.8, 2));
         const b = clamp(state.blink / 100 + (state.autoAnimate ? blinkPulse : 0));
         const s = clamp(state.smile / 100 + (state.autoAnimate ? smilePulse * 0.48 : 0));
-        const yaw = state.turn * 0.10 + (state.autoAnimate ? Math.sin(t * 0.34) * 0.055 : 0);
-        faceGroup.rotation.y = yaw;
+        // A single photo cannot reveal a true side view. Keep turns subtle and
+        // create a depth-based parallax on the face mesh instead of rotating a
+        // detached facial card over the untouched portrait.
+        const yaw = state.turn * 0.045 + (state.autoAnimate ? Math.sin(t * 0.34) * 0.025 : 0);
+        const sinYaw = Math.sin(yaw), cosYaw = Math.cos(yaw);
         for (let i = 0; i < points.length; i++) {
-          const p = points[i], x = base[i * 3], y = base[i * 3 + 1], z = base[i * 3 + 2];
-          const upper = upperEyeWeights[i], lower = lowerEyeWeights[i];
-          const eyeSide = Math.max(leftEyeWeights[i], rightEyeWeights[i]);
+          const p = points[i], k = i * 3;
+          const x = base[k], y = base[k + 1], z = base[k + 2];
+          let dx = 0, dy = 0, dz = 0;
+          for (const eye of eyeData) {
+            const w = eye.weights[i];
+            if (w > 0.015) {
+              const localY = (0.5 - eye.lidCenterY) * height;
+              // Move both lids toward their shared center, with strongest
+              // displacement on the actual eyelid region.
+              dy += (localY - y) * w * b * 0.92;
+            }
+          }
+          const left = cornerWeights[0][i], right = cornerWeights[1][i];
+          const cornerLift = (left + right) * s * height * 0.030;
+          dy += cornerLift;
+          dx += (right - left) * s * width * 0.009;
           const mouth = mouthWeights[i];
-          const left = leftCornerWeights[i], right = rightCornerWeights[i];
-          // Upper and lower eyelid contours move toward one another to close the eye.
-          positions.array[i * 3 + 1] = y - upper * b * 0.018 + lower * b * 0.016;
-          // Smile lifts both mouth corners with a smaller cheek response.
-          positions.array[i * 3] = x + (right - left) * s * 0.006;
-          positions.array[i * 3 + 1] += (left + right) * s * 0.030 + mouth * s * (Math.abs(p.x - 0.5) < 0.035 ? -0.004 : 0.003);
-          // Tiny depth modulation avoids a completely paper-flat expression.
-          positions.array[i * 3 + 2] = z + eyeSide * b * 0.002 + mouth * s * 0.003;
+          dy += mouth * s * height * (Math.abs(p.x - 0.5) < 0.035 ? -0.003 : 0.004);
+          dz += mouth * s * 0.004;
+          // Mild cheek lift helps the smile read without stretching the whole face.
+          const cheek = Math.max(0, mouth - Math.max(left, right));
+          dy += cheek * s * height * 0.006;
+
+          const px = x + dx - faceCenterX;
+          const pz = z + dz - faceCenterZ;
+          positions.array[k] = faceCenterX + px * cosYaw + pz * sinYaw;
+          positions.array[k + 1] = y + dy;
+          positions.array[k + 2] = faceCenterZ - px * sinYaw + pz * cosYaw;
         }
         positions.needsUpdate = true;
         geometry.computeVertexNormals();
@@ -171,5 +191,5 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
     };
   }, [photo.url, landmarks]);
 
-  return <div className="three-mount" ref={mountRef} aria-label="Full portrait with a canonical, softly blended facial mesh and expression animation."/>;
+  return <div className="three-mount" ref={mountRef} aria-label="Interactive portrait with a softly blended facial mesh and subtle expression animation."/>;
 }
