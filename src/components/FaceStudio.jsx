@@ -51,6 +51,49 @@ function makeCleanPortraitTexture(image, landmarks) {
   return new THREE.CanvasTexture(canvas);
 }
 
+function buildExpressionTargets(geometry, points, width, height) {
+  const base = geometry.attributes.position.array;
+  const eyes = EYES.map(eye => {
+    const upper = eye.upper.map(i => points[i]);
+    const lower = eye.lower.map(i => points[i]);
+    const centerY = (upper.reduce((v, p) => v + p.y, 0) / upper.length +
+      lower.reduce((v, p) => v + p.y, 0) / lower.length) / 2;
+    const a = points[eye.corners[0]], b = points[eye.corners[1]];
+    const radius = Math.max(0.028, dist(a, b) * 0.48);
+    return {
+      centerY,
+      upper: gaussianWeights(points, eye.upper, radius),
+      lower: gaussianWeights(points, eye.lower, radius)
+    };
+  });
+  const mouth = gaussianWeights(points, MOUTH_RING, 0.072);
+  const corners = MOUTH_CORNERS.map(id => gaussianWeights(points, [id], 0.070));
+  const blink = new Float32Array(base.length);
+  const smile = new Float32Array(base.length);
+  for (let i = 0; i < points.length; i++) {
+    const k = i * 3, p = points[i], x = base[k], y = base[k + 1], z = base[k + 2];
+    let blinkY = 0;
+    for (const eye of eyes) {
+      const targetY = (0.5 - eye.centerY) * height;
+      blinkY += (targetY - y) * (eye.upper[i] + eye.lower[i]) * 0.96;
+    }
+    blink[k] = x; blink[k + 1] = y + blinkY; blink[k + 2] = z;
+    const left = corners[0][i], right = corners[1][i], mouthWeight = mouth[i];
+    const lift = (left + right) * height * 0.052;
+    const horizontal = (right - left) * width * 0.014;
+    const inner = mouthWeight * height * (Math.abs(p.x - 0.5) < 0.035 ? -0.006 : 0.006);
+    const cheek = Math.max(0, mouthWeight - Math.max(left, right)) * height * 0.010;
+    smile[k] = x + horizontal;
+    smile[k + 1] = y + lift + inner + cheek;
+    smile[k + 2] = z + mouthWeight * 0.004;
+  }
+  geometry.morphAttributes.position = [
+    new THREE.Float32BufferAttribute(blink, 3),
+    new THREE.Float32BufferAttribute(smile, 3)
+  ];
+  geometry.morphTargetsRelative = false;
+}
+
 function makeGeometry(landmarks, width, height) {
   const points = landmarks.slice(0, 468);
   const positions = [], uvs = [], colors = [];
@@ -130,26 +173,10 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
       mesh.position.set(-faceGroup.position.x, -faceGroup.position.y, 0);
       faceGroup.add(mesh); scene.add(faceGroup);
 
-      const base = geometry.attributes.position.array.slice();
-      const positions = geometry.attributes.position;
-      const eyeData = EYES.map(eye => {
-        const a = points[eye.corners[0]], b = points[eye.corners[1]];
-        const upper = eye.upper.map(i => points[i]);
-        const lower = eye.lower.map(i => points[i]);
-        const centerY = (upper.reduce((v, p) => v + p.y, 0) / upper.length +
-          lower.reduce((v, p) => v + p.y, 0) / lower.length) / 2;
-        const radius = Math.max(0.028, dist(a, b) * 0.48);
-        return {
-          centerY,
-          upperWeights: gaussianWeights(points, eye.upper, radius),
-          lowerWeights: gaussianWeights(points, eye.lower, radius)
-        };
-      });
-      const mouthWeights = gaussianWeights(points, MOUTH_RING, 0.072);
-      const cornerWeights = MOUTH_CORNERS.map(id => gaussianWeights(points, [id], 0.070));
-      const mouthLeft = points[MOUTH_CORNERS[0]], mouthRight = points[MOUTH_CORNERS[1]];
-      const faceCenterX = ((minX + maxX) / 2 - 0.5) * width;
-      const faceCenterZ = base.reduce((sum, _, i) => i % 3 === 2 ? sum + base[i] : sum, 0) / points.length;
+      buildExpressionTargets(geometry, points, width, height);
+      mesh.updateMorphTargets();
+      const blinkIndex = mesh.morphTargetDictionary.blink;
+      const smileIndex = mesh.morphTargetDictionary.smile;
 
       const resize = () => {
         const w = host.clientWidth || 640, h = host.clientHeight || 500;
@@ -170,44 +197,16 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
         if (t > nextSmile) { smileStart = t; nextSmile = t + 8 + Math.random() * 5; }
         const blinkPulse = Math.exp(-Math.pow((t - blinkStart - 0.12) / 0.105, 2));
         const smilePulse = Math.exp(-Math.pow((t - smileStart - 0.55) / 0.8, 2));
-        const b = clamp(state.blink / 100 + (state.autoAnimate ? blinkPulse : 0));
-        const s = clamp(state.smile / 100 + (state.autoAnimate ? smilePulse * 0.48 : 0));
-        // A single photo cannot reveal unseen side geometry. Rotate the reconstructed
-        // facial surface enough to make the control visible, while keeping the
-        // range deliberately below a full profile to avoid exposing missing data.
+        const blinkPulse = Math.exp(-Math.pow((t - blinkStart - 0.12) / 0.105, 2));
+        const smilePulse = Math.exp(-Math.pow((t - smileStart - 0.55) / 0.8, 2));
+        const blinkAmount = clamp(state.blink / 100 + (state.autoAnimate ? blinkPulse : 0));
+        const smileAmount = clamp(state.smile / 100 + (state.autoAnimate ? smilePulse * 0.48 : 0));
+        // Morph targets are full facial shapes, blended by the renderer rather
+        // than repeatedly accumulating per-frame vertex edits.
+        mesh.morphTargetInfluences[blinkIndex] = blinkAmount;
+        mesh.morphTargetInfluences[smileIndex] = smileAmount;
         const yaw = state.turn * 0.30 + (state.autoAnimate ? Math.sin(t * 0.34) * 0.10 : 0);
-        const sinYaw = Math.sin(yaw), cosYaw = Math.cos(yaw);
-        for (let i = 0; i < points.length; i++) {
-          const p = points[i], k = i * 3;
-          const x = base[k], y = base[k + 1], z = base[k + 2];
-          let dx = 0, dy = 0, dz = 0;
-          for (const eye of eyeData) {
-            const upper = eye.upperWeights[i], lower = eye.lowerWeights[i];
-            const targetY = (0.5 - eye.centerY) * height;
-            // Upper lids descend; lower lids rise. A smaller surrounding
-            // influence keeps the socket from collapsing into a flat crease.
-            dy += (targetY - y) * upper * b * 0.96;
-            dy += (targetY - y) * lower * b * 0.96;
-          }
-          const left = cornerWeights[0][i], right = cornerWeights[1][i];
-          const cornerLift = (left + right) * s * height * 0.052;
-          dy += cornerLift;
-          dx += (right - left) * s * width * 0.014;
-          const mouth = mouthWeights[i];
-          dy += mouth * s * height * (Math.abs(p.x - 0.5) < 0.035 ? -0.006 : 0.006);
-          dz += mouth * s * 0.004;
-          // Mild cheek lift helps the smile read without stretching the whole face.
-          const cheek = Math.max(0, mouth - Math.max(left, right));
-          dy += cheek * s * height * 0.010;
-
-          const px = x + dx - faceCenterX;
-          const pz = z + dz - faceCenterZ;
-          positions.array[k] = faceCenterX + px * cosYaw + pz * sinYaw;
-          positions.array[k + 1] = y + dy;
-          positions.array[k + 2] = faceCenterZ - px * sinYaw + pz * cosYaw;
-        }
-        positions.needsUpdate = true;
-        geometry.computeVertexNormals();
+        faceGroup.rotation.y += (yaw - faceGroup.rotation.y) * 0.12;
         controls.update(); renderer.render(scene, camera);
       };
       animate();
