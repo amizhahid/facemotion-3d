@@ -20,3 +20,6 @@
 .stylized-avatar .head-mode-caption{z-index:3;pointer-events:none}
 .render-mode-switch button{min-height:34px}
 @media(max-width:680px){.render-mode-switch{gap:5px;padding:8px}.render-mode-switch button{font-size:9px;padding:7px 8px}}
+
+.synthetic-preview-label{background:#101522ed;border:1px solid #a9adbf99;color:#fff;font-size:10px;font-weight:700;letter-spacing:.7px;z-index:4;pointer-events:none}
+.background-picker button:disabled,.control-group input:disabled{opacity:.4;cursor:not-allowed}
