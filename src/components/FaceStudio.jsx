@@ -48,7 +48,9 @@ function createPhotoTexture(image,mask,background) {
     const alpha=document.createElement('canvas');
     alpha.width=canvas.width;alpha.height=canvas.height;
     const actx=alpha.getContext('2d');
+    actx.filter='blur(1.6px)';
     actx.drawImage(maskCanvas,0,0,canvas.width,canvas.height);
+    actx.filter='none';
     const source=ctx.getImageData(0,0,canvas.width,canvas.height);
     const maskPixels=actx.getImageData(0,0,canvas.width,canvas.height).data;
     for(let i=0;i<source.data.length;i+=4) source.data[i+3]=maskPixels[i+3];
@@ -64,7 +66,7 @@ function createPhotoTexture(image,mask,background) {
 }
 
 function buildPortraitGrid(width,height,landmarks,cols=120,rows=120) {
-  const positions=[],uvs=[],indices=[],depths=[],faceWeights=[],eyeWeights=[],mouthWeights=[];
+  const positions=[],uvs=[],indices=[],depths=[],faceWeights=[],eyeWeights=[],eyeCenters=[],mouthWeights=[];
   const oval=OVAL.map(i=>landmarks[i]);
   const zs=landmarks.slice(0,468).map(p=>p.z??0).sort((a,b)=>a-b);
   const zMin=zs[Math.floor(zs.length*.05)],zMax=zs[Math.floor(zs.length*.95)];
@@ -84,8 +86,16 @@ function buildPortraitGrid(width,height,landmarks,cols=120,rows=120) {
     }
     positions.push(nx*width,(.5-v)*height,z);
     uvs.push(u,1-v);depths.push(z);faceWeights.push(weight);
-    const eye=EYES.reduce((m,e)=>Math.max(m,...[...e.upper,...e.lower].map(i=>Math.exp(-(((landmarks[i].x-u)**2+(landmarks[i].y-v)**2)/.0012)))),0);
+    let eye=0,eyeCenter=.5;
+    for(const e of EYES){
+      const upper=e.upper.map(i=>landmarks[i]),lower=e.lower.map(i=>landmarks[i]);
+      const center={x:(upper.concat(lower).reduce((s,p)=>s+p.x,0))/(upper.length+lower.length),y:(upper.concat(lower).reduce((s,p)=>s+p.y,0))/(upper.length+lower.length)};
+      const d=Math.hypot((center.x-u)*1.15,center.y-v);
+      const influence=Math.exp(-Math.pow(d/.052,2));
+      if(influence>eye){eye=influence;eyeCenter=center.y;}
+    }
     eyeWeights.push(eye*weight);
+    eyeCenters.push((.5-eyeCenter)*height);
     const mouth=[61,291,78,308].reduce((m,i)=>Math.max(m,Math.exp(-(((landmarks[i].x-u)**2+(landmarks[i].y-v)**2)/.002))),0);
     mouthWeights.push(mouth*weight);
   }
@@ -97,7 +107,7 @@ function buildPortraitGrid(width,height,landmarks,cols=120,rows=120) {
   g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
   g.setIndex(indices);g.computeVertexNormals();g.computeBoundingSphere();
-  return {geometry:g,base:new Float32Array(positions),depths,faceWeights,eyeWeights,mouthWeights,cols,rows};
+  return {geometry:g,base:new Float32Array(positions),depths,faceWeights,eyeWeights,eyeCenters,mouthWeights,cols,rows};
 }
 
 export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoAnimate=false,background='white',blendshapes=[],transformationMatrix=null}) {
@@ -164,7 +174,7 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
           arr[k+1]=base[k+1]+mw*height*.012*smileNow;
           // Approximate eyelid closure by vertically compressing the original
           // eye pixels around the eye line; no artificial iris or sclera is drawn.
-          arr[k+1]+=(ew*height*.018*blinkNow)*(base[k+1]<0?1:-1);
+          arr[k+1]+=(eyeY-base[k+1])*ew*.92*blinkNow;
           arr[k+2]=z*Math.cos(yaw);
         }
         pos.needsUpdate=true;grid.geometry.computeVertexNormals();
