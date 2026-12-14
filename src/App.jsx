@@ -16,7 +16,7 @@ export default function App() {
   const [blink, setBlink] = useState(0);
   const [turn, setTurn] = useState(0);
   const [autoAnimate, setAutoAnimate] = useState(false);
-  const [background, setBackground] = useState('blue');
+  const [background, setBackground] = useState('white');
   const [error, setError] = useState('');
 
   const getLandmarker = useCallback(async () => {
