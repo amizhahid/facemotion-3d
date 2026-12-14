@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FilesetResolver, FaceLandmarker } from '@mediapipe/tasks-vision';
 import FaceStudio from './components/FaceStudio.jsx';
 
@@ -18,6 +18,11 @@ export default function App() {
   const [autoAnimate, setAutoAnimate] = useState(false);
   const [background, setBackground] = useState('white');
   const [error, setError] = useState('');
+
+  useEffect(() => () => {
+    if (photo?.url) URL.revokeObjectURL(photo.url);
+    landmarkerRef.current?.close?.();
+  }, [photo?.url]);
 
   const getLandmarker = useCallback(async () => {
     if (landmarkerRef.current) return landmarkerRef.current;
@@ -48,7 +53,10 @@ export default function App() {
         const result = detector.detect(image);
         if (!result.faceLandmarks?.length) throw new Error('No face detected. Try a clear, front-facing portrait with one visible face.');
         const landmarks = result.faceLandmarks[0].map(({ x, y, z }) => ({ x, y, z }));
-        setPhoto({ url, width: image.naturalWidth, height: image.naturalHeight, name: file.name });
+        setPhoto(previous => {
+          if (previous?.url) URL.revokeObjectURL(previous.url);
+          return { url, width: image.naturalWidth, height: image.naturalHeight, name: file.name };
+        });
         setFace({ landmarks, blendshapes: result.faceBlendshapes?.[0]?.categories ?? [] });
         setSmile(0); setBlink(0); setTurn(0); setAutoAnimate(false); setStatus('Face ready');
       } catch (e) {
