@@ -52,6 +52,14 @@ function changedPixels(a, b, threshold = 12) {
   return changed;
 }
 
+async function setRange(locator, value) {
+  await locator.evaluate((el, next) => {
+    el.value = String(next);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }, value);
+}
+
 async function expectFaceChanged(canvas, before, minimum = 3) {
   await expect.poll(async () => {
     const after = await sampleCanvas(canvas);
@@ -67,19 +75,19 @@ test('creative avatar controls change rendered face pixels while the outer portr
   await page.waitForTimeout(500);
   const neutral = await sampleCanvas(canvas);
 
-  await page.getByLabel('Smile amount').fill('100');
+  await setRange(page.getByLabel('Smile amount'), 100);
   await expectFaceChanged(canvas, neutral);
   await page.waitForTimeout(500);
   const smiling = await sampleCanvas(canvas);
   expect(changedPixels(neutral.outer, smiling.outer, 8)).toBe(0);
 
-  await page.getByRole('button', { name: 'Reset expressions' }).click();
+  await page.locator('button[title="Reset expressions"]').click();
   await expect.poll(async () => {
     const reset = await sampleCanvas(canvas);
     return changedPixels(neutral.face, reset.face);
   }, { timeout: 5000 }).toBeLessThan(8);
 
-  await page.getByLabel('Blink amount').fill('100');
+  await setRange(page.getByLabel('Blink amount'), 100);
   await expectFaceChanged(canvas, neutral);
   await page.getByRole('button', { name: /turn left/i }).click();
   await expectFaceChanged(canvas, neutral);
