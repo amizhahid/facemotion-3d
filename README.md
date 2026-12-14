@@ -24,6 +24,7 @@ This project must not add paid AI services or incur inference charges. Any futur
 - Offer a separate experimental 3D facial surface mode built from MediaPipe's 468-vertex triangulated face topology and per-image 3D landmarks, with camera orbit, zoom and wireframe inspection. This is a real triangulated facial surface, but not a complete skull/head or FLAME-fitted identity model.
 - Optionally segment the person locally in the browser to replace the background; if segmentation cannot load, the original background is retained.
 - Provide experimental smile, eyelid-compression blink and subtle idle movement controls.
+- Offer a separate procedural **Stylized 3D Avatar** mode with an articulated head pivot, independent head drag/turn, eyelid closure, smile/cheek motion and fixed neck/torso/background. This is a generic stylized character, not a personalized reconstruction of the uploaded person.
 - Render locally with Three.js.
 
 ## Important reconstruction limitation
