@@ -188,20 +188,6 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
       };
       observer = new ResizeObserver(resize); observer.observe(host); resize();
 
-      const resize = () => {
-        const w = host.clientWidth || 640, h = host.clientHeight || 500;
-        renderer.setSize(w, h, false);
-        camera.aspect = w / h;
-        const fov = THREE.MathUtils.degToRad(camera.fov);
-        camera.position.set(0, 0, Math.max(
-          height / (2 * Math.tan(fov / 2)),
-          width / (2 * Math.tan(fov / 2) * camera.aspect)
-        ) * 1.12);
-        camera.updateProjectionMatrix();
-      };
-      observer = new ResizeObserver(resize);
-      observer.observe(host);
-      resize();
 
       const clock = new THREE.Clock();
       let nextBlink = 2.4, blinkStart = -10, nextSmile = 6, smileStart = -10;
