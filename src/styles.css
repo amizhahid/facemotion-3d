@@ -15,8 +15,8 @@
 
 
 /* Separate procedural avatar renderer: only the head pivot is animated. */
-.stylized-avatar{position:absolute;inset:0;touch-action:pan-y;background:radial-gradient(ellipse at 50% 42%,#303952 0%,#171d2d 56%,#111522 100%)}
-.stylized-avatar canvas{touch-action:pan-y}
+.stylized-avatar{position:absolute;inset:0;touch-action:none;background:radial-gradient(ellipse at 50% 42%,#303952 0%,#171d2d 56%,#111522 100%)}
+.stylized-avatar canvas{touch-action:none}
 .stylized-avatar .head-mode-caption{z-index:3;pointer-events:none}
 .render-mode-switch button{min-height:34px}
 @media(max-width:680px){.render-mode-switch{gap:5px;padding:8px}.render-mode-switch button{font-size:9px;padding:7px 8px}}
