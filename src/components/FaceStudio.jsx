@@ -9,6 +9,7 @@ const EYES = [
 ];
 const MOUTH_CORNERS = [61, 291];
 const MOUTH_RING = [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95, 78];
+const FACE_OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
 
 const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -22,6 +23,34 @@ function gaussianWeights(points, ids, radius) {
   });
 }
 
+function makeCleanPortraitTexture(image, landmarks) {
+  const canvas = document.createElement('canvas');
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  // So animated facial features do not appear twice, soften only the face
+  // region in the backing portrait. The textured facial mesh sits above it.
+  const blurred = document.createElement('canvas');
+  blurred.width = canvas.width; blurred.height = canvas.height;
+  const bctx = blurred.getContext('2d');
+  bctx.filter = 'blur(18px)';
+  bctx.drawImage(image, 0, 0);
+  bctx.filter = 'none';
+  ctx.save();
+  ctx.beginPath();
+  FACE_OVAL.forEach((id, index) => {
+    const p = landmarks[id];
+    const x = p.x * canvas.width, y = p.y * canvas.height;
+    if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.closePath();
+  ctx.clip();
+  ctx.drawImage(blurred, 0, 0);
+  ctx.restore();
+  return new THREE.CanvasTexture(canvas);
+}
+
 function makeGeometry(landmarks, width, height) {
   const points = landmarks.slice(0, 468);
   const positions = [], uvs = [], colors = [];
@@ -32,7 +61,7 @@ function makeGeometry(landmarks, width, height) {
     const dome = Math.max(0, 1 - nx * nx - ny * ny);
     const z = -p.z * width * 0.48 + dome * 0.055;
     const edge = Math.sqrt(nx * nx + ny * ny);
-    const alpha = 0.12 + 0.88 * (1 - smooth(0.88, 1.08, edge));
+    const alpha = 0.025 + 0.975 * (1 - smooth(0.91, 1.08, edge));
     positions.push(x, y, z);
     uvs.push(p.x, 1 - p.y);
     colors.push(1, 1, 1, alpha);
@@ -77,7 +106,7 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
       if (disposed) return;
       const aspect = image.naturalWidth / image.naturalHeight;
       const height = 2.8, width = height * aspect;
-      const portraitTexture = new THREE.TextureLoader().load(photo.url);
+      const portraitTexture = makeCleanPortraitTexture(image, landmarks);
       portraitTexture.colorSpace = THREE.SRGBColorSpace; resources.push(portraitTexture);
       const portraitGeometry = new THREE.PlaneGeometry(width, height);
       const portraitMaterial = new THREE.MeshBasicMaterial({ map: portraitTexture });
@@ -143,10 +172,10 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
         const smilePulse = Math.exp(-Math.pow((t - smileStart - 0.55) / 0.8, 2));
         const b = clamp(state.blink / 100 + (state.autoAnimate ? blinkPulse : 0));
         const s = clamp(state.smile / 100 + (state.autoAnimate ? smilePulse * 0.48 : 0));
-        // A single photo cannot reveal a true side view. Keep turns subtle and
-        // create a depth-based parallax on the face mesh instead of rotating a
-        // detached facial card over the untouched portrait.
-        const yaw = state.turn * 0.16 + (state.autoAnimate ? Math.sin(t * 0.34) * 0.065 : 0);
+        // A single photo cannot reveal unseen side geometry. Rotate the reconstructed
+        // facial surface enough to make the control visible, while keeping the
+        // range deliberately below a full profile to avoid exposing missing data.
+        const yaw = state.turn * 0.30 + (state.autoAnimate ? Math.sin(t * 0.34) * 0.10 : 0);
         const sinYaw = Math.sin(yaw), cosYaw = Math.cos(yaw);
         for (let i = 0; i < points.length; i++) {
           const p = points[i], k = i * 3;
@@ -155,9 +184,10 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
           for (const eye of eyeData) {
             const upper = eye.upperWeights[i], lower = eye.lowerWeights[i];
             const targetY = (0.5 - eye.centerY) * height;
-            // Upper lid descends and lower lid rises; surrounding skin follows
-            // with a softer falloff to avoid collapsing the whole eye socket.
-            dy += (targetY - y) * (upper + lower) * b * 0.88;
+            // Upper lids descend; lower lids rise. A smaller surrounding
+            // influence keeps the socket from collapsing into a flat crease.
+            dy += (targetY - y) * upper * b * 0.96;
+            dy += (targetY - y) * lower * b * 0.96;
           }
           const left = cornerWeights[0][i], right = cornerWeights[1][i];
           const cornerLift = (left + right) * s * height * 0.052;
