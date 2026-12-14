@@ -190,7 +190,7 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
       resources.push(grid.geometry);
       const material=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide,toneMapped:false,transparent:true,depthWrite:true});
       resources.push(material);
-      const portrait=new THREE.Mesh(grid.geometry,material);scene.add(portrait);
+      const portrait=new THREE.Mesh(grid.geometry,material);portrait.name='facemotion-portrait-mesh';scene.add(portrait);
       const resize=()=>{
         const w=host.clientWidth||640,h=host.clientHeight||480;
         renderer.setSize(w,h,false);
@@ -200,10 +200,12 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
       };
       observer=new ResizeObserver(resize);observer.observe(host);resize();
       controls=new OrbitControls(camera,renderer.domElement);
-      controls.enableRotate=false;controls.enablePan=false;controls.enableZoom=true;
+      controls.enableRotate=true;controls.enablePan=false;controls.enableZoom=true;
+      controls.minAzimuthAngle=-Math.PI/3;controls.maxAzimuthAngle=Math.PI/3;
+      controls.minPolarAngle=Math.PI/2-.35;controls.maxPolarAngle=Math.PI/2+.35;
       controls.enableDamping=true;controls.dampingFactor=.08;
       controls.minZoom=.7;controls.maxZoom=3.5;
-      controls.touches.ONE=THREE.TOUCH.PAN;controls.touches.TWO=THREE.TOUCH.DOLLY_PAN;
+      controls.touches.ONE=THREE.TOUCH.ROTATE;controls.touches.TWO=THREE.TOUCH.DOLLY_PAN;
       const pos=grid.geometry.attributes.position;
       const clock=new THREE.Clock();
       setLoading(false);
@@ -252,8 +254,8 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
     };
   },[photo.url,landmarks,background]);
 
-  return <div className="three-mount" ref={mountRef} aria-label="Continuous photo-textured portrait mesh with locally estimated facial depth.">
+  return <div className="three-mount" ref={mountRef} data-testid="portrait-renderer" aria-label="Continuous photo-textured portrait mesh with locally estimated facial depth.">
     {loading&&<div className="renderer-status" role="status">Preparing portrait renderer…</div>}
-    {renderError&&<div className="renderer-error" role="alert">{renderError}</div>}
+    {renderError&&<div className="renderer-error" role="alert" data-testid="renderer-error">{renderError}</div>}
   </div>;
 }
