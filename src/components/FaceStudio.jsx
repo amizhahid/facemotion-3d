@@ -87,10 +87,11 @@ function buildExpressionTargets(geometry, points, width, height) {
     smile[k + 1] = y + lift + inner + cheek;
     smile[k + 2] = z + mouthWeight * 0.004;
   }
-  geometry.morphAttributes.position = [
-    new THREE.Float32BufferAttribute(blink, 3),
-    new THREE.Float32BufferAttribute(smile, 3)
-  ];
+  const blinkTarget = new THREE.Float32BufferAttribute(blink, 3);
+  blinkTarget.name = 'blink';
+  const smileTarget = new THREE.Float32BufferAttribute(smile, 3);
+  smileTarget.name = 'smile';
+  geometry.morphAttributes.position = [blinkTarget, smileTarget];
   geometry.morphTargetsRelative = false;
 }
 
