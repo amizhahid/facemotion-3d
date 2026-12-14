@@ -14,18 +14,24 @@ async function upload(page) {
   await page.getByRole('button', { name: 'Stylized 3D Avatar' }).click();
   const canvas = page.getByTestId('stylized-avatar').locator('canvas');
   await expect(canvas).toBeVisible();
+  await expect(page.getByTestId('stylized-avatar')).toHaveAttribute('data-rendered','true');
   return canvas;
 }
 
 async function pixels(canvas) {
-  return canvas.evaluate(el => {
-    const gl = el.getContext('webgl2') || el.getContext('webgl');
-    if (!gl) throw new Error('WebGL unavailable');
-    const w = el.width, h = el.height;
+  // Capture the composited frame, not an already-cleared WebGL drawing buffer.
+  const png = await canvas.screenshot();
+  return canvas.evaluate(async (el, base64) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + base64;
+    await image.decode();
+    const snapshot = document.createElement('canvas');
+    snapshot.width = image.width; snapshot.height = image.height;
+    const ctx = snapshot.getContext('2d');
+    ctx.drawImage(image,0,0);
+    const w = snapshot.width, h = snapshot.height;
     const sample = (points) => points.flatMap(([x,y]) => {
-      const p = new Uint8Array(4);
-      gl.readPixels(Math.floor(w*x), Math.floor(h*(1-y)), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
-      return [...p];
+      return [...ctx.getImageData(Math.floor(w*x), Math.floor(h*y),1,1).data];
     });
     const head = [];
     for (let y=.25; y<=.58; y+=.035) for (let x=.34; x<=.66; x+=.035) head.push([x,y]);
@@ -33,7 +39,7 @@ async function pixels(canvas) {
     for (let y=.76; y<=.94; y+=.045) for (let x=.36; x<=.64; x+=.04) torso.push([x,y]);
     const background = [[.04,.08],[.96,.08],[.04,.92],[.96,.92]];
     return { head: sample(head), torso: sample(torso), background: sample(background) };
-  });
+  }, png.toString('base64'));
 }
 
 function changed(a,b,threshold=18) {
@@ -50,6 +56,8 @@ test('stylized avatar expressions and head rotation change rendered head pixels 
   const canvas=await upload(page);
   await page.waitForTimeout(700);
   const neutral=await pixels(canvas);
+  const colors = new Set(Array.from({length:neutral.head.length/4},(_,i)=>neutral.head.slice(i*4,i*4+3).map(v=>Math.round(v/16)).join(',')));
+  expect(colors.size).toBeGreaterThan(4);
   await page.getByRole('button',{name:/turn left/i}).click();
   await expect.poll(async()=>changed(neutral.head,(await pixels(canvas)).head),{timeout:5000}).toBeGreaterThan(2);
   const turned=await pixels(canvas);
@@ -57,6 +65,7 @@ test('stylized avatar expressions and head rotation change rendered head pixels 
   expect(changed(neutral.background,turned.background,8)).toBe(0);
 
   await page.getByRole('button',{name:/center/i}).click();
+  await expect.poll(async()=>changed(neutral.head,(await pixels(canvas)).head,18),{timeout:5000}).toBeLessThanOrEqual(2);
   const centered=await pixels(canvas);
   await page.getByRole('button',{name:/smile/i}).last().click();
   await page.waitForTimeout(500);
@@ -90,4 +99,6 @@ test('pointer drag rotates the stylized head while body stays fixed', async ({pa
   expect(changed(before.head,after.head,8)).toBeGreaterThan(2);
   expect(changed(before.torso,after.torso,8)).toBe(0);
   expect(changed(before.background,after.background,8)).toBe(0);
+  await page.getByRole('button',{name:/^↔ Center$/i}).click();
+  await expect.poll(async()=>changed(before.head,(await pixels(canvas)).head,18),{timeout:5000}).toBeLessThanOrEqual(2);
 });
