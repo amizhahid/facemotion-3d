@@ -4,12 +4,13 @@ import { test, expect } from '@playwright/test';
 // Never use a user's uploaded portrait as a repository fixture.
 const FIXTURE_URL = 'https://raw.githubusercontent.com/google-ai-edge/mediapipe-samples-web/main/public/face_model.png';
 
-async function readNeutralComparison(canvas) {
-  return canvas.evaluate(async el => {
+async function readNeutralComparison(canvas, fixtureBase64) {
+  return canvas.evaluate(async (el, base64) => {
     const gl = el.getContext('webgl2') || el.getContext('webgl');
-    const file = document.querySelector('input[type=file]')?.files?.[0];
-    if (!gl || gl.isContextLost() || !file || !el.width || !el.height) return null;
-    const bitmap = await createImageBitmap(file);
+    if (!gl || gl.isContextLost() || !el.width || !el.height) return null;
+    // The upload handler clears the file input; decode the same fixture bytes locally.
+    const blob = await (await fetch('data:image/png;base64,' + base64)).blob();
+    const bitmap = await createImageBitmap(blob);
     try {
       const source = document.createElement('canvas');
       source.width = bitmap.width;
@@ -40,13 +41,13 @@ async function readNeutralComparison(canvas) {
       }
       return { count, closeFraction: count ? close / count : 0, meanError: count ? errorSum / count : 255, colors: bins.size, sourceColors: expectedBins.size };
     } finally { bitmap.close(); }
-  });
+  }, fixtureBase64);
 }
 
-async function assertOriginalPortrait(canvas) {
+async function assertOriginalPortrait(canvas, fixtureBase64) {
   await expect(canvas).toBeVisible({ timeout: 90000 });
   await expect.poll(async () => {
-    const s = await readNeutralComparison(canvas);
+    const s = await readNeutralComparison(canvas, fixtureBase64);
     return !!s && s.count >= 30 && s.sourceColors > 8 && s.colors > 8 && s.closeFraction >= .80 && s.meanError <= 30;
   }, { timeout: 40000, message: 'Neutral canvas must reproduce the central source-photo pixels, not a blank/background-only frame' }).toBe(true);
 }
@@ -72,15 +73,17 @@ test('neutral portrait matches uploaded photo after background and mode switchin
   await page.goto('/');
   const response = await fetch(FIXTURE_URL);
   expect(response.ok).toBe(true);
+  const fixture = Buffer.from(await response.arrayBuffer());
+  const fixtureBase64 = fixture.toString('base64');
   await page.locator('input[type=file]').setInputFiles({
     name: 'mediapipe-face-model.png',
     mimeType: 'image/png',
-    buffer: Buffer.from(await response.arrayBuffer())
+    buffer: fixture
   });
   const portrait = page.getByTestId('portrait-renderer').locator('canvas');
   const original = page.getByRole('button', { name: /original background/i });
   await expect(original).toHaveAttribute('aria-pressed', 'true', { timeout: 90000 });
-  await assertOriginalPortrait(portrait);
+  await assertOriginalPortrait(portrait, fixtureBase64);
   await testInfo.attach('neutral-source-match', { body: await portrait.screenshot(), contentType: 'image/png' });
 
   // Wait for the newly mounted canvas, not a stale rendered attribute on its host.
@@ -94,14 +97,14 @@ test('neutral portrait matches uploaded photo after background and mode switchin
   await original.click();
   await expect.poll(() => beforeOriginal.evaluate(el => el.isConnected)).toBe(false);
   await beforeOriginal.dispose();
-  await assertOriginalPortrait(portrait);
+  await assertOriginalPortrait(portrait, fixtureBase64);
 
   await page.getByRole('button', { name: 'Experimental 3D Face' }).click();
   const head = page.getByTestId('experimental-3d-head').locator('canvas');
   await assertNonblank(head);
   await testInfo.attach('experimental-head-front', { body: await head.screenshot(), contentType: 'image/png' });
   await page.getByRole('button', { name: '2.5D Portrait' }).click();
-  await assertOriginalPortrait(portrait);
+  await assertOriginalPortrait(portrait, fixtureBase64);
   await testInfo.attach('neutral-after-mode-switch', { body: await portrait.screenshot(), contentType: 'image/png' });
   await expect(page.getByTestId('renderer-error')).toHaveCount(0);
   expect(errors).toEqual([]);
