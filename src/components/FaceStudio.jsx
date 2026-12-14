@@ -162,6 +162,7 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
     image.onload=async()=>{
       if(disposed)return;
       const width=2.8*(image.naturalWidth/image.naturalHeight),height=2.8;
+      try {
       const mask=await segmentPortrait(image,photo.url);
       if(disposed)return;
       const texture=createPhotoTexture(image,mask,background);resources.push(texture);
@@ -220,6 +221,10 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
         renderer.render(scene,camera);
       };
       render();
+      } catch(error) {
+        console.error('Portrait renderer failed',error);
+        if(!disposed){setLoading(false);setRenderError(error?.message||'The portrait renderer could not initialize.');}
+      }
     };
     image.onerror=()=>{if(!disposed){setLoading(false);setRenderError('Could not load this portrait. Please try another image.');}};
     image.src=photo.url;
