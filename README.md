@@ -20,7 +20,7 @@ This project must not add paid AI services or incur inference charges. Any futur
 - Detect a single face with MediaPipe Face Landmarker.
 - Build a continuous photo-textured portrait grid; the full source image remains the texture, avoiding cut-out facial holes.
 - Estimate localized facial depth from MediaPipe landmarks and keep the portrait background stationary during subtle depth reprojection.
-- Use MediaPipe blendshape coefficients and facial transformation matrices as inputs to experimental expression/pose controls.
+- Use Face Landmarker for static facial landmarks. Blendshape coefficients and facial transformation matrices are currently disabled because the present renderer does not implement a valid rig that can consume them without corrupting the neutral source image.
 - Optionally segment the person locally in the browser to replace the background; if segmentation cannot load, the original background is retained.
 - Provide experimental smile, eyelid-compression blink and subtle idle movement controls.
 - Render locally with Three.js.
