@@ -125,8 +125,10 @@ function createHeadVolume(group, faceWidth, faceHeight, skinColor) {
     new THREE.SphereGeometry(1, 64, 48),
     new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.88, metalness: 0 })
   );
-  head.scale.set(faceWidth * 0.56, faceHeight * 0.56, faceWidth * 0.31);
-  head.position.set(0, 0, -faceWidth * 0.105);
+  // Keep the generic cranium behind the photographed facial surface.
+  // A deeper shell in front of the texture causes pale eye/mouth patches.
+  head.scale.set(faceWidth * 0.54, faceHeight * 0.55, faceWidth * 0.19);
+  head.position.set(0, 0, -faceWidth * 0.13);
   group.add(head);
 
   const earGeometry = new THREE.SphereGeometry(1, 24, 20);
@@ -208,15 +210,16 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
         map: faceTexture,
         vertexColors: true,
         vertexAlphas: true,
-        transparent: true,
-        alphaTest: 0.015,
+        transparent: false,
         depthWrite: true,
         side: THREE.DoubleSide,
         toneMapped: false
       });
       resources.push(material);
       const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.set(-centerX, -centerY, faceWidth * 0.115);
+      // Place the photo-mapped facial surface in front of the cranium shell.
+      // MediaPipe's nose depth still supplies local relief across the surface.
+      mesh.position.set(-centerX, -centerY, faceWidth * 0.19);
       faceGroup.add(mesh);
 
       buildExpressionTargets(geometry, points, width, height);
