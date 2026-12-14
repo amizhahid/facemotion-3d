@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { FilesetResolver, ImageSegmenter } from '@mediapipe/tasks-vision';
 
@@ -10,23 +10,42 @@ const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
 const inside=(x,y,poly)=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if(((a.y>y)!==(b.y>y))&&(x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x))c=!c;}return c;};
 
-async function segmentPortrait(image) {
-  let segmenter;
-  try {
+let segmenterPromise=null;
+const segmentationCache=new Map();
+async function getSegmenter(){
+  if(!segmenterPromise) segmenterPromise=(async()=>{
     const vision=await FilesetResolver.forVisionTasks(SEGMENTER_WASM);
-    segmenter=await ImageSegmenter.createFromOptions(vision,{
+    return ImageSegmenter.createFromOptions(vision,{
       baseOptions:{modelAssetPath:SEGMENTER_MODEL,delegate:'CPU'},
       runningMode:'IMAGE',outputCategoryMask:true,outputConfidenceMasks:false
     });
+  })().catch(error=>{segmenterPromise=null;throw error;});
+  return segmenterPromise;
+}
+async function segmentPortrait(image,cacheKey){
+  if(segmentationCache.has(cacheKey))return segmentationCache.get(cacheKey);
+  const task=(async()=>{
+    const segmenter=await getSegmenter();
     const result=segmenter.segment(image);
-    const mask=result.categoryMask;
-    if(!mask) return null;
-    const data=mask.getAsUint8Array();
-    return {data,width:mask.width,height:mask.height};
-  } catch (error) {
-    console.warn('Portrait segmentation unavailable; using original background.',error);
+    try{
+      const mask=result.categoryMask;
+      if(!mask)return null;
+      return {data:Uint8Array.from(mask.getAsUint8Array()),width:mask.width,height:mask.height};
+    }finally{
+      result.close();
+    }
+  })().catch(error=>{
+    console.warn('Portrait segmentation unavailable; original background retained.',error);
+    segmentationCache.delete(cacheKey);
     return null;
-  } finally { segmenter?.close?.(); }
+  });
+  segmentationCache.set(cacheKey,task);
+  while(segmentationCache.size>3){
+    const oldest=segmentationCache.keys().next().value;
+    if(oldest===cacheKey)break;
+    segmentationCache.delete(oldest);
+  }
+  return task;
 }
 
 function createPhotoTexture(image,mask,background) {
@@ -119,14 +138,17 @@ function buildPortraitGrid(width,height,landmarks,cols=80,rows=80) {
   return {geometry:g,base:new Float32Array(positions),depths,faceWeights,eyeWeights,eyeCenters,mouthWeights,cols,rows};
 }
 
-export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoAnimate=false,background='white',blendshapes=[],transformationMatrix=null}) {
+export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoAnimate=false,background='white'}) {
   const mountRef=useRef(null);
-  const stateRef=useRef({smile,blink,turn,autoAnimate,blendshapes,transformationMatrix});
-  useEffect(()=>{stateRef.current={smile,blink,turn,autoAnimate,blendshapes,transformationMatrix};},[smile,blink,turn,autoAnimate,blendshapes,transformationMatrix]);
+  const [loading,setLoading]=useState(true);
+  const [renderError,setRenderError]=useState('');
+  const stateRef=useRef({smile,blink,turn,autoAnimate});
+  useEffect(()=>{stateRef.current={smile,blink,turn,autoAnimate};},[smile,blink,turn,autoAnimate]);
 
   useEffect(()=>{
     const host=mountRef.current;if(!host||!photo?.url||!landmarks?.length)return;
-    let disposed=false,raf=0,observer=null;
+    let disposed=false,raf=0,observer=null,controls=null;
+    setLoading(true);setRenderError('');
     const scene=new THREE.Scene();
     const bg=background==='white'?'#ffffff':'#b9d9f5';
     scene.background=new THREE.Color(bg);
@@ -140,7 +162,7 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
     image.onload=async()=>{
       if(disposed)return;
       const width=2.8*(image.naturalWidth/image.naturalHeight),height=2.8;
-      const mask=await segmentPortrait(image);
+      const mask=await segmentPortrait(image,photo.url);
       if(disposed)return;
       const texture=createPhotoTexture(image,mask,background);resources.push(texture);
       // One continuous grid covers every pixel. The facial region is displaced
@@ -159,15 +181,22 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
         camera.position.set(0,0,10);camera.lookAt(0,0,0);camera.updateProjectionMatrix();
       };
       observer=new ResizeObserver(resize);observer.observe(host);resize();
+      controls=new OrbitControls(camera,renderer.domElement);
+      controls.enableRotate=false;controls.enablePan=false;controls.enableZoom=true;
+      controls.enableDamping=true;controls.dampingFactor=.08;
+      controls.minZoom=.7;controls.maxZoom=3.5;
+      controls.touches.ONE=THREE.TOUCH.PAN;controls.touches.TWO=THREE.TOUCH.DOLLY_PAN;
       const pos=grid.geometry.attributes.position;
       const clock=new THREE.Clock();
+      setLoading(false);
       let yaw=0,smileNow=0,blinkNow=0;
       const render=()=>{
         if(disposed)return;raf=requestAnimationFrame(render);
         const t=clock.getElapsedTime(),s=stateRef.current;
-        const blend=(name)=>{const c=s.blendshapes?.find(x=>x.categoryName===name);return c?.score??0;};
-        const smileTarget=clamp(s.smile/100+blend('mouthSmileLeft')*.12+blend('mouthSmileRight')*.12);
-        const blinkTarget=clamp(s.blink/100+Math.max(blend('eyeBlinkLeft'),blend('eyeBlinkRight'))*.08);
+        // Slider zero is a strict neutral baseline. Source-photo blendshapes
+        // describe the captured expression; they are not animation commands.
+        const smileTarget=clamp(s.smile/100);
+        const blinkTarget=clamp(s.blink/100);
         const idleBlink=s.autoAnimate?Math.exp(-Math.pow((t%4.8-0.12)/.1,2)):0;
         smileNow+=(clamp(smileTarget+(s.autoAnimate?Math.max(0,Math.sin(t*.7))*.08:0)-0)-smileNow)*.16;
         blinkNow+=(clamp(blinkTarget+idleBlink)-blinkNow)*.24;
@@ -186,19 +215,23 @@ export default function FaceStudio({photo,landmarks,smile=0,blink=0,turn=0,autoA
           arr[k+1]+=(eyeY-base[k+1])*ew*.92*blinkNow;
           arr[k+2]=z*Math.cos(yaw);
         }
-        pos.needsUpdate=true;grid.geometry.computeVertexNormals();
+        pos.needsUpdate=true;
+        controls?.update();
         renderer.render(scene,camera);
       };
       render();
     };
-    image.onerror=()=>{if(!disposed)host.dataset.error='Could not load portrait';};
+    image.onerror=()=>{if(!disposed){setLoading(false);setRenderError('Could not load this portrait. Please try another image.');}};
     image.src=photo.url;
     return()=>{
-      disposed=true;cancelAnimationFrame(raf);observer?.disconnect();
+      disposed=true;cancelAnimationFrame(raf);observer?.disconnect();controls?.dispose();
       resources.forEach(r=>r.dispose());renderer.dispose();
       if(renderer.domElement.parentNode===host)host.removeChild(renderer.domElement);
     };
   },[photo.url,landmarks,background]);
 
-  return <div className="three-mount" ref={mountRef} aria-label="Continuous photo-textured portrait mesh with locally estimated facial depth."/>;
+  return <div className="three-mount" ref={mountRef} aria-label="Continuous photo-textured portrait mesh with locally estimated facial depth.">
+    {loading&&<div className="renderer-status" role="status">Preparing portrait renderer…</div>}
+    {renderError&&<div className="renderer-error" role="alert">{renderError}</div>}
+  </div>;
 }
