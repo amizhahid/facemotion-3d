@@ -14,6 +14,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [smile, setSmile] = useState(0);
   const [blink, setBlink] = useState(0);
+  const [turn, setTurn] = useState(0);
+  const [autoAnimate, setAutoAnimate] = useState(false);
   const [error, setError] = useState('');
 
   const getLandmarker = useCallback(async () => {
@@ -47,7 +49,7 @@ export default function App() {
         const landmarks = result.faceLandmarks[0].map(({ x, y, z }) => ({ x, y, z }));
         setPhoto({ url, width: image.naturalWidth, height: image.naturalHeight, name: file.name });
         setFace({ landmarks, blendshapes: result.faceBlendshapes?.[0]?.categories ?? [] });
-        setSmile(0); setBlink(0); setStatus('Face ready');
+        setSmile(0); setBlink(0); setTurn(0); setAutoAnimate(false); setStatus('Face ready');
       } catch (e) {
         URL.revokeObjectURL(url);
         setError(e?.message || 'Could not process this image.'); setStatus('');
@@ -57,7 +59,7 @@ export default function App() {
     image.src = url;
   };
 
-  const reset = () => { setSmile(0); setBlink(0); };
+  const reset = () => { setSmile(0); setBlink(0); setTurn(0); setAutoAnimate(false); };
 
   return <main className="app-shell">
     <header className="topbar">
@@ -75,7 +77,7 @@ export default function App() {
       <div className="viewer-card">
         <div className="viewer-topline"><div><span className="live-dot"/> 3D FACE STUDIO</div><span className="viewer-hint">DRAG TO ROTATE · SCROLL TO ZOOM</span></div>
         <div className="viewer-stage">
-          {face && photo ? <FaceStudio photo={photo} landmarks={face.landmarks} smile={smile} blink={blink}/> : <div className="empty-state">
+          {face && photo ? <FaceStudio photo={photo} landmarks={face.landmarks} smile={smile} blink={blink} turn={turn} autoAnimate={autoAnimate}/> : <div className="empty-state">
             <div className="face-orbit"><div className="orbit-ring ring-one"/><div className="orbit-ring ring-two"/><div className="face-placeholder"><div className="placeholder-eyes"><i/><i/></div><div className="placeholder-nose"/><div className="placeholder-mouth"/></div><span className="spark spark-a">✦</span><span className="spark spark-b">✧</span></div>
             <h2>Your 3D face starts here</h2><p>Upload a clear, front-facing photo to create your model.</p>
             <button className="primary-button" onClick={() => inputRef.current?.click()} disabled={busy}><span>＋</span> Upload a photo</button>
@@ -92,6 +94,14 @@ export default function App() {
         <p className="panel-description">Move the controls to animate your 3D face.</p>
         <div className="control-group"><div className="control-label"><span className="control-symbol">⌣</span><div><b>Smile</b><small>Lift the corners of the mouth</small></div><output>{Math.round(smile)}%</output></div><input aria-label="Smile amount" type="range" min="0" max="100" value={smile} onChange={e => setSmile(Number(e.target.value))} style={{'--range': smile + '%'}} disabled={!face}/><div className="range-ends"><span>Neutral</span><span>Big smile</span></div></div>
         <div className="control-group"><div className="control-label"><span className="control-symbol eye-symbol">◉</span><div><b>Blink</b><small>Close both eyes</small></div><output>{Math.round(blink)}%</output></div><input aria-label="Blink amount" type="range" min="0" max="100" value={blink} onChange={e => setBlink(Number(e.target.value))} style={{'--range': blink + '%'}} disabled={!face}/><div className="range-ends"><span>Open</span><span>Closed</span></div></div>
+        <div className="panel-divider"/>
+        <div className="quick-title">FACE MOVEMENT</div>
+        <div className="movement-grid">
+          <button onClick={() => {setAutoAnimate(false);setTurn(-1)}} disabled={!face}>← Turn left</button>
+          <button onClick={() => {setAutoAnimate(false);setTurn(1)}} disabled={!face}>Turn right →</button>
+          <button onClick={() => {setAutoAnimate(false);setTurn(0)}} disabled={!face}>↔ Center</button>
+          <button className={autoAnimate ? 'auto-active' : ''} onClick={() => {setTurn(0);setAutoAnimate(v => !v)}} disabled={!face}>{autoAnimate ? 'Ⅱ Stop auto' : '▶ Auto motion'}</button>
+        </div>
         <div className="panel-divider"/>
         <div className="quick-title">QUICK EXPRESSIONS</div>
         <div className="preset-grid"><button onClick={() => {setSmile(0);setBlink(0)}} disabled={!face}><span>😐</span> Neutral</button><button onClick={() => {setSmile(85);setBlink(0)}} disabled={!face}><span>😊</span> Smile</button><button onClick={() => {setSmile(0);setBlink(100)}} disabled={!face}><span>😑</span> Blink</button><button onClick={() => {setSmile(65);setBlink(35)}} disabled={!face}><span>😄</span> Happy</button></div>
