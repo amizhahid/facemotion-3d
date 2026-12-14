@@ -105,12 +105,16 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
       const positions = geometry.attributes.position;
       const eyeData = EYES.map(eye => {
         const a = points[eye.corners[0]], b = points[eye.corners[1]];
-        const upper = eye.upper.map(i => points[i]), lower = eye.lower.map(i => points[i]);
-        const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        const lidCenterY = (upper.reduce((v, p) => v + p.y, 0) / upper.length +
+        const upper = eye.upper.map(i => points[i]);
+        const lower = eye.lower.map(i => points[i]);
+        const centerY = (upper.reduce((v, p) => v + p.y, 0) / upper.length +
           lower.reduce((v, p) => v + p.y, 0) / lower.length) / 2;
-        const radius = Math.max(0.035, dist(a, b) * 0.62);
-        return { center, lidCenterY, weights: gaussianWeights(points, [...eye.corners, ...eye.upper, ...eye.lower], radius) };
+        const radius = Math.max(0.028, dist(a, b) * 0.48);
+        return {
+          centerY,
+          upperWeights: gaussianWeights(points, eye.upper, radius),
+          lowerWeights: gaussianWeights(points, eye.lower, radius)
+        };
       });
       const mouthWeights = gaussianWeights(points, MOUTH_RING, 0.072);
       const cornerWeights = MOUTH_CORNERS.map(id => gaussianWeights(points, [id], 0.070));
@@ -142,31 +146,29 @@ export default function FaceStudio({ photo, landmarks, smile, blink, turn = 0, a
         // A single photo cannot reveal a true side view. Keep turns subtle and
         // create a depth-based parallax on the face mesh instead of rotating a
         // detached facial card over the untouched portrait.
-        const yaw = state.turn * 0.045 + (state.autoAnimate ? Math.sin(t * 0.34) * 0.025 : 0);
+        const yaw = state.turn * 0.16 + (state.autoAnimate ? Math.sin(t * 0.34) * 0.065 : 0);
         const sinYaw = Math.sin(yaw), cosYaw = Math.cos(yaw);
         for (let i = 0; i < points.length; i++) {
           const p = points[i], k = i * 3;
           const x = base[k], y = base[k + 1], z = base[k + 2];
           let dx = 0, dy = 0, dz = 0;
           for (const eye of eyeData) {
-            const w = eye.weights[i];
-            if (w > 0.015) {
-              const localY = (0.5 - eye.lidCenterY) * height;
-              // Move both lids toward their shared center, with strongest
-              // displacement on the actual eyelid region.
-              dy += (localY - y) * w * b * 0.92;
-            }
+            const upper = eye.upperWeights[i], lower = eye.lowerWeights[i];
+            const targetY = (0.5 - eye.centerY) * height;
+            // Upper lid descends and lower lid rises; surrounding skin follows
+            // with a softer falloff to avoid collapsing the whole eye socket.
+            dy += (targetY - y) * (upper + lower) * b * 0.88;
           }
           const left = cornerWeights[0][i], right = cornerWeights[1][i];
-          const cornerLift = (left + right) * s * height * 0.030;
+          const cornerLift = (left + right) * s * height * 0.052;
           dy += cornerLift;
-          dx += (right - left) * s * width * 0.009;
+          dx += (right - left) * s * width * 0.014;
           const mouth = mouthWeights[i];
-          dy += mouth * s * height * (Math.abs(p.x - 0.5) < 0.035 ? -0.003 : 0.004);
+          dy += mouth * s * height * (Math.abs(p.x - 0.5) < 0.035 ? -0.006 : 0.006);
           dz += mouth * s * 0.004;
           // Mild cheek lift helps the smile read without stretching the whole face.
           const cheek = Math.max(0, mouth - Math.max(left, right));
-          dy += cheek * s * height * 0.006;
+          dy += cheek * s * height * 0.010;
 
           const px = x + dx - faceCenterX;
           const pz = z + dz - faceCenterZ;
