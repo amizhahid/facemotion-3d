@@ -2,27 +2,41 @@ import { test, expect } from '@playwright/test';
 
 const FIXTURE_URL = 'https://raw.githubusercontent.com/google-ai-edge/mediapipe-samples-web/main/public/face_model.png';
 
+async function assertRenderedPhotograph(canvas) {
+  await expect.poll(() => canvas.evaluate(el => el.closest('[data-rendered="true"]') !== null), { timeout: 30000 }).toBe(true);
+  const stats=await canvas.evaluate(el=>{
+    const gl=el.getContext('webgl2')||el.getContext('webgl');
+    if(!gl)return {samples:0,unique:0,nonDark:0,nonWhite:0};
+    const w=el.width,h=el.height,p=new Uint8Array(4),colors=new Set();let nonDark=0,nonWhite=0,samples=0;
+    for(let y=.18;y<.86;y+=.09)for(let x=.18;x<.82;x+=.09){
+      gl.readPixels(Math.floor(w*x),Math.floor(h*y),1,1,gl.RGBA,gl.UNSIGNED_BYTE,p);
+      const key=[Math.round(p[0]/16),Math.round(p[1]/16),Math.round(p[2]/16)].join(':');colors.add(key);
+      if(p[0]+p[1]+p[2]>45)nonDark++;
+      if(p[0]+p[1]+p[2]<735)nonWhite++;
+      samples++;
+    }
+    return {samples,unique:colors.size,nonDark,nonWhite};
+  });
+  expect(stats.samples).toBeGreaterThan(20);
+  expect(stats.unique).toBeGreaterThan(5);
+  expect(stats.nonDark).toBeGreaterThan(10);
+  expect(stats.nonWhite).toBeGreaterThan(10);
+}
 async function uploadLicensedFixture(page) {
   const response = await fetch(FIXTURE_URL);
   if (!response.ok) throw new Error(`Could not download Apache-2.0 MediaPipe sample portrait: ${response.status}`);
   const bytes = Buffer.from(await response.arrayBuffer());
-  await page.locator('input[type=file]').setInputFiles({
-    name: 'mediapipe-face-model.png',
-    mimeType: 'image/png',
-    buffer: bytes
-  });
-  await expect(page.getByText('FACE MESH ACTIVE')).toBeVisible({ timeout: 90000 });
-  await expect(page.getByTestId('portrait-renderer').locator('canvas')).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles({name:'mediapipe-face-model.png',mimeType:'image/png',buffer:bytes});
+  const canvas=page.getByTestId('portrait-renderer').locator('canvas');
+  await expect(canvas).toBeVisible({timeout:90000});
   await expect(page.getByTestId('renderer-error')).toHaveCount(0);
-  const canvas = page.getByTestId('portrait-renderer').locator('canvas');
-  await expect.poll(() => canvas.evaluate(el => el.width > 0 && el.height > 0 ? el.width * el.height : 0), { timeout: 20000 }).toBeGreaterThan(10000);
-  await expect(page.getByText('FACE MESH ACTIVE')).toBeVisible();
+  await assertRenderedPhotograph(canvas);
 }
-
 test('homepage renders and exposes a commit build identifier', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: /bring your face to life/i })).toBeVisible();
   await expect(page.getByText(/Build [a-f0-9]{7,12}|Build local-dev/i)).toBeVisible();
+  await expect(page.getByRole('button', { name: /original background/i })).toBeVisible();
   await expect(page.getByRole('button', { name: /white/i })).toBeVisible();
   await expect(page.getByRole('button', { name: /blue/i })).toBeVisible();
 });
@@ -65,6 +79,8 @@ test('portrait controls update, background changes and renderer stays alive', as
   await page.getByRole('button', { name: /turn right/i }).click();
   await page.screenshot({ path: 'test-results/portrait-right.png' });
   await page.getByRole('button', { name: /center/i }).click();
+  await page.getByRole('button', { name: /original background/i }).click();
+  await expect(page.getByRole('button', { name: /original background/i })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: /blue/i }).click();
   await expect(page.getByRole('button', { name: /blue/i })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('renderer-error')).toHaveCount(0);
@@ -95,7 +111,8 @@ test('experimental 3D face mode creates an orbitable WebGL surface and wireframe
   const surface = page.getByTestId('experimental-3d-head');
   const canvas = surface.locator('canvas');
   await expect(canvas).toBeVisible({ timeout: 30000 });
-  await expect(surface.getByText(/468-VERTEX 3D FACE SURFACE/i)).toBeVisible();
+  await assertRenderedPhotograph(canvas);
+  await expect(surface.getByText(/468-LANDMARK FACE SURFACE/i)).toBeVisible();
   await page.screenshot({ path: 'test-results/face-3d-front.png' });
   const box = await canvas.boundingBox();
   await page.mouse.move(box.x + box.width * .72, box.y + box.height * .5);
