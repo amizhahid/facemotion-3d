@@ -24,11 +24,12 @@ function buildFaceGeometry(landmarks, imageWidth, imageHeight) {
   return geometry;
 }
 
-export default function FaceHead3D({photo,landmarks,wireframe=false}) {
+export default function FaceHead3D({photo,landmarks,wireframe=false,resetToken=0}) {
   const hostRef=useRef(null),materialRef=useRef(null),controlsRef=useRef(null),cameraRef=useRef(null),initialRef=useRef(null);
   const [status,setStatus]=useState('Building geometry…');
   const [error,setError]=useState('');
   useEffect(()=>{if(materialRef.current)materialRef.current.wireframe=wireframe;},[wireframe]);
+  useEffect(()=>{const c=controlsRef.current,cam=cameraRef.current,initial=initialRef.current;if(c&&cam&&initial){cam.position.copy(initial.position);c.target.copy(initial.target);c.update();}},[resetToken]);
   useEffect(()=>{
     const host=hostRef.current;if(!host||!photo?.url||!landmarks?.length)return;
     let disposed=false,raf=0,observer=null,texture=null,geometry=null,material=null,backMaterial=null,renderer=null,controls=null;
