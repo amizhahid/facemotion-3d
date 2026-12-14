@@ -45,11 +45,12 @@ test('background controls switch selected state without uploading a portrait', a
   await page.goto('/');
   const white = page.getByRole('button', { name: /white/i });
   const blue = page.getByRole('button', { name: /blue/i });
-  await expect(white).toHaveAttribute('aria-pressed', 'true');
+  const original=page.getByRole('button',{name:/original background/i});
+  await expect(original).toHaveAttribute('aria-pressed','true');
   await blue.click();
-  await expect(blue).toHaveAttribute('aria-pressed', 'true');
-  await white.click();
-  await expect(white).toHaveAttribute('aria-pressed', 'true');
+  await expect(blue).toHaveAttribute('aria-pressed','true');
+  await original.click();
+  await expect(original).toHaveAttribute('aria-pressed','true');
 });
 
 test('licensed test portrait uploads and creates a visible WebGL canvas', async ({ page }) => {
