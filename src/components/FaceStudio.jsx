@@ -12,6 +12,14 @@ const inside=(x,y,poly)=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;
 
 let segmenterPromise=null;
 const segmentationCache=new Map();
+if(typeof window!=='undefined'){
+  window.addEventListener('pagehide',()=>{
+    const pending=segmenterPromise;
+    segmenterPromise=null;
+    segmentationCache.clear();
+    pending?.then(task=>task.close()).catch(()=>{});
+  },{once:true});
+}
 async function getSegmenter(){
   if(!segmenterPromise) segmenterPromise=(async()=>{
     const vision=await FilesetResolver.forVisionTasks(SEGMENTER_WASM);
