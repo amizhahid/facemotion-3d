@@ -21,6 +21,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [renderMode,setRenderMode]=useState('portrait');
   const [wireframe,setWireframe]=useState(false);
+  const [cameraReset,setCameraReset]=useState(0);
 
   useEffect(() => {
     return () => {
@@ -64,7 +65,7 @@ export default function App() {
         const landmarks = result.faceLandmarks[0].map(({ x, y, z }) => ({ x, y, z }));
         setPhoto({ url, width: image.naturalWidth, height: image.naturalHeight, name: file.name });
         setFace({ landmarks });
-        setSmile(0); setBlink(0); setTurn(0); setAutoAnimate(false); setStatus('Face ready');
+        setSmile(0); setBlink(0); setTurn(0); setAutoAnimate(false); setStatus('Face detected · preparing renderer…');
       } catch (e) {
         URL.revokeObjectURL(url);
         setError(e?.message || 'Could not process this image.'); setStatus('');
@@ -74,7 +75,7 @@ export default function App() {
     image.src = url;
   };
 
-  const reset = () => { setSmile(0); setBlink(0); setTurn(0); setAutoAnimate(false); };
+  const reset = () => { setSmile(0); setBlink(0); setTurn(0); setAutoAnimate(false); setCameraReset(v=>v+1); };
 
   const buildId = __BUILD_ID__;
 
@@ -99,14 +100,14 @@ export default function App() {
           {renderMode==='head'&&<button type="button" className={wireframe?'active':''} onClick={()=>setWireframe(v=>!v)} aria-pressed={wireframe}>Wireframe</button>}
         </div>}
         <div className="viewer-stage">
-          {face && photo ? (renderMode==='head' ? <FaceHead3D photo={photo} landmarks={face.landmarks} wireframe={wireframe}/> : <FaceStudio photo={photo} landmarks={face.landmarks} smile={smile} blink={blink} turn={turn} autoAnimate={autoAnimate} background={background}/>) : <div className="empty-state">
+          {face && photo ? (renderMode==='head' ? <FaceHead3D photo={photo} landmarks={face.landmarks} wireframe={wireframe} resetToken={cameraReset}/> : <FaceStudio photo={photo} landmarks={face.landmarks} smile={smile} blink={blink} turn={turn} autoAnimate={autoAnimate} background={background}/>) : <div className="empty-state">
             <div className="face-orbit"><div className="orbit-ring ring-one"/><div className="orbit-ring ring-two"/><div className="face-placeholder"><div className="placeholder-eyes"><i/><i/></div><div className="placeholder-nose"/><div className="placeholder-mouth"/></div><span className="spark spark-a">✦</span><span className="spark spark-b">✧</span></div>
             <h2>Your 3D face starts here</h2><p>Upload a clear, front-facing photo to create your model.</p>
             <button className="primary-button" onClick={() => inputRef.current?.click()} disabled={busy}><span>＋</span> Upload a photo</button>
             <small>JPG, PNG or WebP · Up to 12 MB</small>
           </div>}
           {busy && <div className="processing"><div className="spinner"/><span>{status}</span></div>}
-          {face && <div className="model-tag"><span className="status-dot"/> {renderMode==='head'?'3D LANDMARK SURFACE':'FACE MESH ACTIVE'}</div>}
+
         </div>
         <div className="viewer-footer"><span>{photo ? photo.name : 'NO MODEL LOADED'}</span><div><button className="icon-button" title="Reset expressions" onClick={reset} disabled={!face}>↺ <span>Reset</span></button><button className="icon-button" title="Upload another photo" onClick={() => inputRef.current?.click()}>＋ <span>Change photo</span></button></div></div>
       </div>
